@@ -17,6 +17,50 @@ KF_DIRECTION = "Z>0"  # kf_direction from calibration file
 SPOT_SIGMA_PIX = 2
 
 
+CAMERA_MASK_FILENAME = "camera_mask.npy"
+
+
+def camera_to_dict(camera, meta_dir=None) -> dict:
+    """
+    JSON-serialisable dict of a :class:`Camera` (used for SLURM job metadata).
+
+    If the camera has a mask it is written to ``<meta_dir>/camera_mask.npy``
+    and its path stored under ``"mask_path"``; ``meta_dir`` is then required.
+    Rebuild with :func:`camera_from_dict`.
+    """
+    import os
+
+    d = {
+        "dd": float(camera.dd),
+        "xcen": float(camera.xcen),
+        "ycen": float(camera.ycen),
+        "xbet": float(camera.xbet),
+        "xgam": float(camera.xgam),
+        "pixelsize": float(camera.pixel_mm),
+        "n_pix_h": int(camera.Nh),
+        "n_pix_v": int(camera.Nv),
+        "kf_direction": str(camera.kf_direction),
+    }
+    mask = getattr(camera, "mask", None)
+    if mask is not None:
+        if meta_dir is None:
+            raise ValueError("camera has a mask: meta_dir is required to save it")
+        os.makedirs(meta_dir, exist_ok=True)
+        path = os.path.join(meta_dir, CAMERA_MASK_FILENAME)
+        np.save(path, np.asarray(mask, dtype=bool))
+        d["mask_path"] = path
+    return d
+
+
+def camera_from_dict(d: dict) -> "Camera":
+    """Inverse of :func:`camera_to_dict` (loads the mask from ``"mask_path"``)."""
+    kw = dict(d)
+    mask_path = kw.pop("mask_path", None)
+    if mask_path is not None:
+        kw["mask"] = np.load(mask_path)
+    return Camera(**kw)
+
+
 def _fft_gauss_convolve(arr: np.ndarray, sigma: float) -> np.ndarray:
     """FFT-based Gaussian convolution (O(N log N), same kernel as gaussian_background)."""
     f = sp_fft.fft2(arr, workers=-1)
@@ -348,7 +392,18 @@ class Camera:
         n_pix_h=N_PIX_H,
         n_pix_v=N_PIX_V,
         kf_direction=KF_DIRECTION,
+        mask=None,
     ):
+        """
+        Args:
+            mask ((Nv, Nh) bool array or None): Detector pixel mask, True on
+                pixels that record nothing (beam-passage hole of a
+                back-reflection camera, beamstop shadow, dead modules, gaps).
+                Spots whose pixel is masked are treated as off-detector by
+                :meth:`project` / :meth:`project_batch`.  Indexed
+                ``mask[row, col] = mask[ycam, xcam]``, same as the images.
+                ``None`` (default) masks nothing.
+        """
 
         self.dd = float(dd)
         self.xcen = float(xcen)
@@ -359,6 +414,14 @@ class Camera:
         self.Nh = int(n_pix_h)
         self.Nv = int(n_pix_v)
         self.kf_direction = kf_direction
+
+        if mask is not None:
+            mask = np.asarray(mask, dtype=bool)
+            if mask.shape != (self.Nv, self.Nh):
+                raise ValueError(
+                    f"mask shape {mask.shape} must be (Nv, Nh) = {(self.Nv, self.Nh)}"
+                )
+        self.mask = mask
 
         self._build_geometry()
 
@@ -395,6 +458,14 @@ class Camera:
 
         # Detector unit normal
         self.normal = self.IOlab / np.linalg.norm(self.IOlab)
+        # In-plane "vertical" pixel axis of the detector (LT2 frame), before the
+        # xgam rotation.  The horizontal axis is always LT2 x = (1, 0, 0).
+        # Must lie in the detector plane (⊥ normal) and reduce to (0, 0, -1)
+        # for X>0 / X<0 at xbet = 0, consistent with LaueTools' Z>0 formulas.
+        if self.kf_direction == "X<0":
+            self._ev = np.array([0.0, -self._sinbeta, -self._cosbeta])
+        else:
+            self._ev = np.array([0.0, self._sinbeta, -self._cosbeta])
         # Precompute gam rotation coefficients (used in both directions)
         self._cosgam = np.cos(-xgam * DEG)
         self._singam = np.sin(-xgam * DEG)
@@ -429,10 +500,7 @@ class Camera:
         OMlab = IMlab - self.IOlab
 
         xca0 = OMlab[:, 0]
-        if abs(self._sinbeta) > 1e-8:
-            yca0 = OMlab[:, 1] / self._sinbeta
-        else:
-            yca0 = -OMlab[:, 2] / self._cosbeta
+        yca0 = OMlab @ self._ev
 
         xcam1 = self._cosgam * xca0 + self._singam * yca0
         ycam1 = -self._singam * xca0 + self._cosgam * yca0
@@ -465,8 +533,8 @@ class Camera:
 
         xO, yO, zO = self.IOlab
         xM = xO + xca0
-        yM = yO + yca0 * self._sinbeta
-        zM = zO - yca0 * self._cosbeta
+        yM = yO + yca0 * self._ev[1]
+        zM = zO + yca0 * self._ev[2]
 
         nIM = np.sqrt(xM**2 + yM**2 + zM**2)
         # Geometry is in LT2 frame (y // beam); convert to LT frame (x // beam):
@@ -504,16 +572,14 @@ class Camera:
         IM = np.array([0.0, source_depth_mm, 0.0]) + kf * normeIM
         OM = IM - self.IOlab
         xca0 = OM[0]
-        yca0 = (
-            OM[1] / self._sinbeta
-            if abs(self._sinbeta) > 1e-8
-            else -OM[2] / self._cosbeta
-        )
+        yca0 = float(OM @ self._ev)
         xcam1 = self._cosgam * xca0 + self._singam * yca0
         ycam1 = -self._singam * xca0 + self._cosgam * yca0
         xcam = self.xcen + xcam1 / self.pixel_mm
         ycam = self.ycen + ycam1 / self.pixel_mm
         if 0 <= xcam < self.Nh and 0 <= ycam < self.Nv:
+            if self.mask is not None and self.mask[int(ycam), int(xcam)]:
+                return None
             return float(xcam), float(ycam)
         return None
 
@@ -543,16 +609,15 @@ class Camera:
         IM = np.array([0.0, source_depth_mm, 0.0]) + kf * normeIM[:, None]
         OM = IM - self.IOlab[None, :]
         xca0 = OM[:, 0]
-        yca0 = (
-            OM[:, 1] / self._sinbeta
-            if abs(self._sinbeta) > 1e-8
-            else -OM[:, 2] / self._cosbeta
-        )
+        yca0 = OM @ self._ev
         xcam1 = self._cosgam * xca0 + self._singam * yca0
         ycam1 = -self._singam * xca0 + self._cosgam * yca0
         xcam = self.xcen + xcam1 / self.pixel_mm
         ycam = self.ycen + ycam1 / self.pixel_mm
         on_det = hit & (xcam >= 0) & (xcam < self.Nh) & (ycam >= 0) & (ycam < self.Nv)
+        if self.mask is not None and on_det.any():
+            idx = np.flatnonzero(on_det)
+            on_det[idx] = ~self.mask[ycam[idx].astype(int), xcam[idx].astype(int)]
         pix = np.empty((len(kf_hat_arr), 2), dtype=float)
         pix[:, 0] = xcam
         pix[:, 1] = ycam
@@ -611,9 +676,15 @@ class Camera:
         print(f"  LaueTools calibration:")
         print(f"    dd={self.dd:.3f} mm   xcen={self.xcen:.2f}   ycen={self.ycen:.2f}")
         print(f"    xbet={self.xbet:.3f} deg   xgam={self.xgam:.3f} deg")
+        if self.kf_direction == "X>0":
+            _lbl, _exp = "xbet", self.xbet
+        elif self.kf_direction == "X<0":
+            _lbl, _exp = "180 - xbet", 180.0 - self.xbet
+        else:
+            _lbl, _exp = "90 - xbet", 90.0 - self.xbet
         print(
             f"  2theta at (xcen,ycen) : {tth_cen:.4f} deg  "
-            f"(= 90 - xbet = {90-self.xbet:.4f} deg)"
+            f"(= {_lbl} = {_exp:.4f} deg)"
         )
         print(f"  chi   at (xcen,ycen) : {chi_cen:.4f} deg")
         print(
@@ -834,6 +905,8 @@ class Camera:
 
         img = img_up.reshape(self.Nv, upsample, self.Nh, upsample).sum(axis=(1, 3))
         img = np.nan_to_num(img, nan=0.0, posinf=0.0, neginf=0.0)
+        if self.mask is not None:
+            img[self.mask] = 0.0  # masked pixels record nothing (incl. blur spill-over)
 
         if log_scale:
             img = np.log1p(img)
@@ -1020,7 +1093,7 @@ class Camera:
                 dd=self.dd, xcen=self.xcen, ycen=self.ycen,
                 xbet=self.xbet, xgam=self.xgam,
                 pixelsize=self.pixel_mm, n_pix_h=self.Nh, n_pix_v=self.Nv,
-                kf_direction=self.kf_direction,
+                kf_direction=self.kf_direction, mask=self.mask,
             )
             for i, p in enumerate(fit_params):
                 kw[p] = float(x[i])

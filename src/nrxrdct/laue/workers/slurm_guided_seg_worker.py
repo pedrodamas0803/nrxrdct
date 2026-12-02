@@ -41,14 +41,14 @@ def main() -> None:
 
     frame_indices = [int(x) for x in args.frame_indices.split(",")]
 
-    from nrxrdct.laue.camera import Camera
+    from nrxrdct.laue.camera import camera_from_dict
     from nrxrdct.laue.simulation import simulate_laue_stack
     from nrxrdct.laue.segmentation import simulation_guided_segmentation
 
     # ── Load stack (U matrices already set to the user's orientation estimate)
     with open(meta["stack_pkl"], "rb") as fh:
         stack = _pickle.load(fh)
-    camera = Camera(**meta["camera"])
+    camera = camera_from_dict(meta["camera"])
 
     # ── Simulate spots once — same prediction for every frame ─────────────────
     _SIM_KEYS = ("E_min_eV", "E_max_eV", "f2_thresh", "geometry_only",

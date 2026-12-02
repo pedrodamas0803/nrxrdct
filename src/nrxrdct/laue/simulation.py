@@ -5460,18 +5460,9 @@ def simulate_full_detector_image(
     }
 
 
-def _camera_to_dict(camera) -> dict:
-    return {
-        "dd": float(camera.dd),
-        "xcen": float(camera.xcen),
-        "ycen": float(camera.ycen),
-        "xbet": float(camera.xbet),
-        "xgam": float(camera.xgam),
-        "pixelsize": float(camera.pixel_mm),
-        "n_pix_h": int(camera.Nh),
-        "n_pix_v": int(camera.Nv),
-        "kf_direction": str(camera.kf_direction),
-    }
+def _camera_to_dict(camera, meta_dir=None) -> dict:
+    from .camera import camera_to_dict
+    return camera_to_dict(camera, meta_dir)
 
 
 def submit_full_detector_image(
@@ -5570,7 +5561,7 @@ def submit_full_detector_image(
 
     meta = dict(
         stack_pkl=stack_pkl,
-        camera=_camera_to_dict(camera),
+        camera=_camera_to_dict(camera, dirs["job_meta"]),
         chunks_dir=dirs["chunks"],
         n_rows_total=n_rows_total,
         bin_px=bin_px,
@@ -7393,11 +7384,7 @@ def beam_divergence_ellipses(
         IM = src_lt2 + kf_lt2 * (dd_eff / scal)
         OM = IM - camera.IOlab
         xca0 = float(OM[0])
-        yca0 = (
-            float(OM[1]) / camera._sinbeta
-            if abs(camera._sinbeta) > 1e-8
-            else -float(OM[2]) / camera._cosbeta
-        )
+        yca0 = float(OM @ camera._ev)
         xcam1 = camera._cosgam * xca0 + camera._singam * yca0
         ycam1 = -camera._singam * xca0 + camera._cosgam * yca0
         return np.array([

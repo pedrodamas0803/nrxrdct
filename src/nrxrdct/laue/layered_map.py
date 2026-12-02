@@ -3378,18 +3378,9 @@ class LayeredMap:
     # ── SLURM submission ───────────────────────────────────────────────────────
 
     @staticmethod
-    def _camera_to_dict(camera) -> dict:
-        return {
-            "dd":           float(camera.dd),
-            "xcen":         float(camera.xcen),
-            "ycen":         float(camera.ycen),
-            "xbet":         float(camera.xbet),
-            "xgam":         float(camera.xgam),
-            "pixelsize":    float(camera.pixel_mm),
-            "n_pix_h":      int(camera.Nh),
-            "n_pix_v":      int(camera.Nv),
-            "kf_direction": str(camera.kf_direction),
-        }
+    def _camera_to_dict(camera, meta_dir=None) -> dict:
+        from .camera import camera_to_dict
+        return camera_to_dict(camera, meta_dir)
 
     def _setup_slurm_dirs(self, base_dir: str, sub: str) -> dict:
         dirs = {
@@ -3552,7 +3543,7 @@ class LayeredMap:
 
         meta = {
             "stack_pkl":     stack_pkl,
-            "camera":        self._camera_to_dict(camera),
+            "camera":        self._camera_to_dict(camera, dirs["job_meta"]),
             "h5_path":       self.h5_path,
             "h5_dataset":    h5_dataset,
             "mask_path":     mask_path,
@@ -3778,7 +3769,7 @@ class LayeredMap:
 
         meta = {
             "stack_pkl":       stack_pkl,
-            "camera":          self._camera_to_dict(camera),
+            "camera":          self._camera_to_dict(camera, dirs["job_meta"]),
             "seg_dir":         seg_dir or os.path.join(base_dir, "seg"),
             "out_dir":         dirs["out"],
             "max_match_px":    list(max_match_px) if hasattr(max_match_px, "__iter__") else [float(max_match_px)],
@@ -3912,7 +3903,7 @@ class LayeredMap:
 
         meta = {
             "stack_pkl":       stack_pkl,
-            "camera":          self._camera_to_dict(camera),
+            "camera":          self._camera_to_dict(camera, dirs["job_meta"]),
             "seg_dir":         seg_dir or os.path.join(base_dir, "seg"),
             "orient_dir":      orient_dir,
             "out_dir":         dirs["out"],
@@ -4033,7 +4024,7 @@ class LayeredMap:
 
         meta = {
             "stack_pkl":    stack_pkl,
-            "camera":       self._camera_to_dict(camera),
+            "camera":       self._camera_to_dict(camera, dirs["job_meta"]),
             "h5_path":      h5_path,
             "h5_dataset":   h5_dataset,
             "out_dir":      dirs["out"],
@@ -4154,7 +4145,7 @@ class LayeredMap:
 
         meta = {
             "stack_pkl":    stack_pkl,
-            "camera":       self._camera_to_dict(camera),
+            "camera":       self._camera_to_dict(camera, dirs["job_meta"]),
             "h5_path":      h5_path,
             "h5_dataset":   h5_dataset,
             "out_dir":      dirs["out"],

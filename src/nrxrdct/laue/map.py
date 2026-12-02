@@ -8691,18 +8691,9 @@ class GrainMap:
     # ── SLURM cluster processing ──────────────────────────────────────────────
 
     @staticmethod
-    def _camera_to_dict(camera) -> dict:
-        return {
-            "dd":           float(camera.dd),
-            "xcen":         float(camera.xcen),
-            "ycen":         float(camera.ycen),
-            "xbet":         float(camera.xbet),
-            "xgam":         float(camera.xgam),
-            "pixelsize":    float(camera.pixel_mm),
-            "n_pix_h":      int(camera.Nh),
-            "n_pix_v":      int(camera.Nv),
-            "kf_direction": str(camera.kf_direction),
-        }
+    def _camera_to_dict(camera, meta_dir=None) -> dict:
+        from .camera import camera_to_dict
+        return camera_to_dict(camera, meta_dir)
 
     def setup_processing_dirs(self, base_dir: str) -> dict:
         """Create and return a dict of processing subdirectory paths."""
@@ -9154,7 +9145,7 @@ class GrainMap:
             "seg_dir":        dirs["seg"],
             "ubs_dir":        dirs["ubs"],
             "crystal_pkl":    crystal_pkl,
-            "camera":         self._camera_to_dict(camera),
+            "camera":         self._camera_to_dict(camera, dirs["job_meta"]),
             "ub_files":       self.ub_files,
             "max_match_px":   max_match_px if isinstance(max_match_px, list)
                               else [float(max_match_px)],
@@ -9274,7 +9265,7 @@ class GrainMap:
             "seg_dir":        dirs["seg"],
             "mixed_dir":      mixed_dir,
             "crystals_pkl":   crystals_pkl,
-            "camera":         self._camera_to_dict(camera),
+            "camera":         self._camera_to_dict(camera, dirs["job_meta"]),
             "ub_files":       self.ub_files,
             "shared":         shared,
             "max_match_px":   max_match_px if isinstance(max_match_px, list)
@@ -9505,7 +9496,7 @@ class GrainMap:
             "ubs_dir":    dirs["ubs"],
             "strain_dir": dirs["strain"],
             "crystal_pkl": crystal_pkl,
-            "camera":     self._camera_to_dict(camera),
+            "camera":     self._camera_to_dict(camera, dirs["job_meta"]),
             "n_grains":   self.n_grains,
             "max_match_px": max_match_px if isinstance(max_match_px, list)
                             else [float(max_match_px)],
@@ -9617,7 +9608,7 @@ class GrainMap:
             "mixed_dir":      mixed_dir,
             "strain_dir":     dirs["strain"],
             "crystals_pkl":   crystals_pkl,
-            "camera":         self._camera_to_dict(camera),
+            "camera":         self._camera_to_dict(camera, dirs["job_meta"]),
             "n_grains":       self.n_grains,
             "max_match_px":   max_match_px if isinstance(max_match_px, list)
                               else list(max_match_px),
@@ -9842,7 +9833,7 @@ class GrainMap:
             "u_dir":          u_dir,
             "img_refine_dir": dirs["img_refine"],
             "crystal_pkl":    crystal_pkl,
-            "camera":         self._camera_to_dict(camera),
+            "camera":         self._camera_to_dict(camera, dirs["job_meta"]),
             "n_grains":       self.n_grains,
             "kernel_sigma":   kernel_sigma,
             "bg_sigma":       bg_sigma,
@@ -10011,7 +10002,7 @@ class GrainMap:
             "u_source":            u_source,
             "strain_img_refine_dir": dirs["strain_img_refine"],
             "crystal_pkl":         crystal_pkl,
-            "camera":              self._camera_to_dict(camera),
+            "camera":              self._camera_to_dict(camera, dirs["job_meta"]),
             "n_grains":            self.n_grains,
             "fit_strain":          list(fit_strain) if fit_strain is not None
                                    else ["e_xx", "e_yy", "e_zz", "e_xy", "e_xz", "e_yz"],
@@ -10182,7 +10173,7 @@ class GrainMap:
                                        for gi, U in U_refs.items()},
             "search_img_refine_dir":  dirs["search_img_refine"],
             "crystal_pkl":            crystal_pkl,
-            "camera":                 self._camera_to_dict(camera),
+            "camera":                 self._camera_to_dict(camera, dirs["job_meta"]),
             "kernel_sigma":           kernel_sigma,
             "bg_sigma":               bg_sigma,
             "E_min_eV":               E_min_eV,
@@ -10345,7 +10336,7 @@ class GrainMap:
                                               for gi, U in U_refs.items()},
             "search_strain_img_refine_dir":  dirs["search_strain_img_refine"],
             "crystal_pkl":                   crystal_pkl,
-            "camera":                        self._camera_to_dict(camera),
+            "camera":                        self._camera_to_dict(camera, dirs["job_meta"]),
             "fit_strain":                    list(fit_strain) if fit_strain is not None
                                              else ["e_xx", "e_yy", "e_zz", "e_xy", "e_xz", "e_yz"],
             "kernel_sigma":                  kernel_sigma,

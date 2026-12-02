@@ -23,7 +23,7 @@ import dill as _pickle
 import h5py
 import numpy as np
 
-from nrxrdct.laue.camera import Camera
+from nrxrdct.laue.camera import camera_from_dict
 from nrxrdct.laue.simulation import E_MAX_eV
 
 
@@ -38,7 +38,7 @@ def _pool_init(stack_pkl: str, camera_dict: dict, allowed_hkl) -> None:
     global _g_stack, _g_camera, _g_allowed
     with open(stack_pkl, "rb") as fh:
         _g_stack = _pickle.load(fh)
-    _g_camera  = Camera(**camera_dict)
+    _g_camera  = camera_from_dict(camera_dict)
     _g_allowed = allowed_hkl
 
 

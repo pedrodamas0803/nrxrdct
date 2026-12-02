@@ -31,7 +31,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 
-from nrxrdct.laue.camera import Camera
+from nrxrdct.laue.camera import Camera, camera_from_dict
 from nrxrdct.laue.fitting import fit_orientation
 from nrxrdct.laue.segmentation import convert_spotsfile2peaklist
 from nrxrdct.laue.simulation import precompute_allowed_hkl, E_MAX_eV
@@ -44,17 +44,7 @@ _g_allowed    = None
 
 
 def _camera_from_dict(d: dict) -> Camera:
-    return Camera(
-        dd           = d["dd"],
-        xcen         = d["xcen"],
-        ycen         = d["ycen"],
-        xbet         = d["xbet"],
-        xgam         = d["xgam"],
-        pixelsize    = d["pixelsize"],
-        n_pix_h      = d["n_pix_h"],
-        n_pix_v      = d["n_pix_v"],
-        kf_direction = d["kf_direction"],
-    )
+    return camera_from_dict(d)
 
 
 def _pool_init(crystal_pkl: str, camera_dict: dict, allowed_hkl) -> None:

@@ -1278,6 +1278,7 @@ def interactive_calibration(
             n_pix_h=cam0.Nh,
             n_pix_v=cam0.Nv,
             kf_direction=cam0.kf_direction,
+            mask=cam0.mask,
         )
         state.camera = cam
 
@@ -1623,7 +1624,7 @@ def interactive_calibration(
                 dd=cam0.dd, xcen=cam0.xcen, ycen=cam0.ycen,
                 xbet=cam0.xbet, xgam=cam0.xgam,
                 pixelsize=cam0.pixel_mm, n_pix_h=cam0.Nh, n_pix_v=cam0.Nv,
-                kf_direction=cam0.kf_direction,
+                kf_direction=cam0.kf_direction, mask=cam0.mask,
             )
             for i, p in enumerate(fit_params):
                 kw[p] = float(x[i])

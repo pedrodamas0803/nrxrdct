@@ -87,6 +87,18 @@
     </li>
     <li class="toctree-l3"><a class="reference internal" href="#4-detector-displacement-direction">4. Detector displacement direction</a>
         <ul>
+    <li class="toctree-l4"><a class="reference internal" href="#step-1-in-laue-geometry-the-spot-direction-depends-only-on-hatg">Step 1 — In Laue geometry the spot direction depends only on \(\hat{G}\)</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#step-2-only-the-component-of-deltamathbfg-perpendicular-to-mathbfg-moves-the-spot">Step 2 — Only the component of \(\delta\mathbf{G}\) perpendicular to \(\mathbf{G}\) moves the spot</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#step-3-radial-and-azimuthal-parts-of-the-tilt">Step 3 — Radial and azimuthal parts of the tilt</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#step-4-projection-onto-the-flat-detector">Step 4 — Projection onto the flat detector</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#step-5-energy-shift">Step 5 — Energy shift</a>
+    </li>
+    <li class="toctree-l4"><a class="reference internal" href="#worked-example">Worked example</a>
+    </li>
     <li class="toctree-l4"><a class="reference internal" href="#why-flipping-hatn-alone-does-not-flip-the-satellite-side">Why flipping \(\hat{n}\) alone does not flip the satellite side</a>
     </li>
         </ul>
@@ -459,27 +471,193 @@ F_\text{stack}(\mathbf{Q}) =
 \]</div>
 <hr />
 <h2 id="4-detector-displacement-direction">4. Detector displacement direction<a class="headerlink" href="#4-detector-displacement-direction" title="Permanent link">&para;</a></h2>
-<p>The displacement of a satellite on the detector relative to its parent Bragg
-spot is set by how <span class="arithmatex">\(\delta\mathbf{G} = \mathbf{G}_\text{sat} - \mathbf{G}_{hkl}\)</span>
-rotates the scattered wavevector <span class="arithmatex">\(\mathbf{k}_f = \mathbf{k}_i + \mathbf{G}\)</span>.
-For small displacements</p>
+<p>This section works out where a satellite lands on the detector relative to
+its parent Bragg spot, in five steps:</p>
+<ol>
+<li>the spot direction depends only on <span class="arithmatex">\(\hat{G}\)</span>;</li>
+<li>only the part of <span class="arithmatex">\(\delta\mathbf{G}\)</span> perpendicular to <span class="arithmatex">\(\mathbf{G}\)</span> moves the spot;</li>
+<li>that tilt is split into radial (<span class="arithmatex">\(2\theta\)</span>) and azimuthal parts;</li>
+<li>the change of direction is projected onto the flat detector;</li>
+<li>the energy shift is computed.</li>
+</ol>
+<p>Throughout, the satellite offset is</p>
 <div class="arithmatex">\[
-\delta\mathbf{k}_f \approx \delta\mathbf{G}
-- \left(\delta\mathbf{G}\cdot\hat{k}_f\right)\hat{k}_f
+\delta\mathbf{G} \equiv \mathbf{G}_\text{sat} - \mathbf{G}_{hkl}
+= s\,q\,\hat{n}_\text{lab},
+\qquad s = \left(|m|+\tfrac{1}{2}\right)\operatorname{sgn}(m),
+\quad q = \frac{2\pi}{t},
 \]</div>
-<p>(the component along <span class="arithmatex">\(\hat{k}_f\)</span> changes only the energy, not the direction).
-The <strong>in-plane</strong> part of <span class="arithmatex">\(\delta\mathbf{G}\)</span> — i.e.\ the projection of
-<span class="arithmatex">\(\hat{n}_\text{lab}\)</span> onto the detector plane — determines the pixel
-displacement direction.</p>
+<p>and <span class="arithmatex">\(|\delta\mathbf{G}| \ll |\mathbf{G}_{hkl}|\)</span> (for <span class="arithmatex">\(t = 50\)</span> nm,
+<span class="arithmatex">\(q \approx 0.013\)</span> Å<span class="arithmatex">\(^{-1}\)</span>, compared with <span class="arithmatex">\(|\mathbf{G}| \sim 2\)</span>–<span class="arithmatex">\(10\)</span> Å<span class="arithmatex">\(^{-1}\)</span>).</p>
+<h3 id="step-1-in-laue-geometry-the-spot-direction-depends-only-on-hatg">Step 1 — In Laue geometry the spot direction depends only on <span class="arithmatex">\(\hat{G}\)</span><a class="headerlink" href="#step-1-in-laue-geometry-the-spot-direction-depends-only-on-hatg" title="Permanent link">&para;</a></h3>
+<p>The incident beam is <span class="arithmatex">\(\mathbf{k}_i = k\,\hat{x}\)</span> with <span class="arithmatex">\(k = 2\pi/\lambda = E/\hbar c\)</span>.
+Elastic scattering requires <span class="arithmatex">\(|\mathbf{k}_i + \mathbf{G}| = |\mathbf{k}_i|\)</span>:</p>
+<div class="arithmatex">\[
+|\mathbf{k}_i + \mathbf{G}|^2 = k^2
+\;\Longrightarrow\;
+2k\,G_x + |\mathbf{G}|^2 = 0
+\;\Longrightarrow\;
+k = -\frac{|\mathbf{G}|^2}{2\,G_x},
+\]</div>
+<p>which is the energy formula from §2 (a reflection is accessible only if
+<span class="arithmatex">\(G_x &lt; 0\)</span>).  Substituting this <span class="arithmatex">\(k\)</span> back into <span class="arithmatex">\(\mathbf{k}_f = k\hat{x} + \mathbf{G}\)</span>:</p>
+<div class="arithmatex">\[
+\hat{k}_f = \frac{\mathbf{k}_f}{k}
+= \hat{x} + \frac{\mathbf{G}}{k}
+= \hat{x} - \frac{2\,G_x}{|\mathbf{G}|^2}\,\mathbf{G}
+= \hat{x} - 2\,(\hat{x}\cdot\hat{G})\,\hat{G}.
+\]</div>
+<p>This is the mirror reflection of the beam direction in the lattice plane with
+normal <span class="arithmatex">\(\hat{G}\)</span>.  <span class="arithmatex">\(|\mathbf{G}|\)</span> has cancelled out, so it sets only the
+wavelength and not the spot position.  The white beam simply supplies whichever
+wavelength is needed.</p>
+<h3 id="step-2-only-the-component-of-deltamathbfg-perpendicular-to-mathbfg-moves-the-spot">Step 2 — Only the component of <span class="arithmatex">\(\delta\mathbf{G}\)</span> perpendicular to <span class="arithmatex">\(\mathbf{G}\)</span> moves the spot<a class="headerlink" href="#step-2-only-the-component-of-deltamathbfg-perpendicular-to-mathbfg-moves-the-spot" title="Permanent link">&para;</a></h3>
+<p>Split the offset into components parallel and perpendicular to <span class="arithmatex">\(\mathbf{G}\)</span>:</p>
+<div class="arithmatex">\[
+\delta\mathbf{G} = \delta G_\parallel\,\hat{G} + \delta\mathbf{G}_\perp,
+\qquad
+\delta G_\parallel = \delta\mathbf{G}\cdot\hat{G},
+\qquad
+\delta\mathbf{G}_\perp = \delta\mathbf{G} - (\delta\mathbf{G}\cdot\hat{G})\,\hat{G}.
+\]</div>
+<p>To first order, the unit vector changes by</p>
+<div class="arithmatex">\[
+\delta\hat{G} = \frac{\delta\mathbf{G}_\perp}{|\mathbf{G}|}
+= \frac{s\,q}{|\mathbf{G}|}\,
+\bigl[\hat{n}_\text{lab} - (\hat{n}_\text{lab}\cdot\hat{G})\,\hat{G}\bigr].
+\]</div>
+<p><span class="arithmatex">\(\delta G_\parallel\)</span> only rescales <span class="arithmatex">\(|\mathbf{G}|\)</span>. By Step 1 that changes the
+energy but not the pixel.  <strong>The quantity that sets the displacement is the
+projection of <span class="arithmatex">\(\hat{n}_\text{lab}\)</span> perpendicular to <span class="arithmatex">\(\mathbf{G}\)</span>.</strong>  It is
+<em>not</em> the projection onto the detector plane, and not the part perpendicular
+to <span class="arithmatex">\(\hat{k}_f\)</span>.</p>
+<blockquote>
+<p><strong>Special case — symmetric reflections.</strong>  If <span class="arithmatex">\(\mathbf{G}_{hkl} \parallel \hat{n}\)</span>
+(e.g. <span class="arithmatex">\(00\ell\)</span> for <span class="arithmatex">\(c\)</span>-axis growth), <span class="arithmatex">\(\delta\mathbf{G}_\perp = 0\)</span>.  All
+fringes then fall <strong>on the same pixel</strong> as the Bragg spot at slightly
+different energies.  A white-beam detector that does not resolve energy
+cannot separate them.  Fringes are visible as separate spots only on
+asymmetric reflections.</p>
+</blockquote>
+<h3 id="step-3-radial-and-azimuthal-parts-of-the-tilt">Step 3 — Radial and azimuthal parts of the tilt<a class="headerlink" href="#step-3-radial-and-azimuthal-parts-of-the-tilt" title="Permanent link">&para;</a></h3>
+<p>Differentiate the mirror formula from Step 1:</p>
+<div class="arithmatex">\[
+\delta\hat{k}_f = -2\left[(\hat{x}\cdot\delta\hat{G})\,\hat{G}
++ (\hat{x}\cdot\hat{G})\,\delta\hat{G}\right].
+\]</div>
+<p>To read this off, define an orthonormal frame attached to the reflection.
+<span class="arithmatex">\(\theta\)</span> is the Bragg angle, so <span class="arithmatex">\(\hat{x}\cdot\hat{G} = -\sin\theta\)</span>.</p>
+<ul>
+<li><span class="arithmatex">\(\hat{G}\)</span>: the scattering vector direction;</li>
+<li><span class="arithmatex">\(\hat{e}_\parallel\)</span>: the unit vector perpendicular to <span class="arithmatex">\(\hat{G}\)</span> <strong>in</strong> the
+  scattering plane (the plane containing <span class="arithmatex">\(\hat{x}\)</span> and <span class="arithmatex">\(\hat{G}\)</span>), chosen so
+  that <span class="arithmatex">\(\hat{x} = -\sin\theta\,\hat{G} + \cos\theta\,\hat{e}_\parallel\)</span>;</li>
+<li><span class="arithmatex">\(\hat{e}_\perp = \hat{G}\times\hat{e}_\parallel\)</span>: perpendicular to the
+  scattering plane.</li>
+</ul>
+<p>In this frame <span class="arithmatex">\(\hat{k}_f = \sin\theta\,\hat{G} + \cos\theta\,\hat{e}_\parallel\)</span>.
+Write the tilt as <span class="arithmatex">\(\delta\hat{G} = \alpha\,\hat{e}_\parallel + \beta\,\hat{e}_\perp\)</span>,
+with</p>
+<div class="arithmatex">\[
+\alpha = \frac{\delta\mathbf{G}\cdot\hat{e}_\parallel}{|\mathbf{G}|},
+\qquad
+\beta = \frac{\delta\mathbf{G}\cdot\hat{e}_\perp}{|\mathbf{G}|}.
+\]</div>
+<p>Then <span class="arithmatex">\(\hat{x}\cdot\delta\hat{G} = \alpha\cos\theta\)</span>. Substituting:</p>
+<div class="arithmatex">\[
+\delta\hat{k}_f
+= -2\alpha\,\underbrace{\left(\cos\theta\,\hat{G} - \sin\theta\,\hat{e}_\parallel\right)}_{\text{unit vector in scattering plane},\ \perp\,\hat{k}_f}
+\;+\; 2\beta\sin\theta\,\hat{e}_\perp .
+\]</div>
+<p>So:</p>
+<table>
+<thead>
+<tr>
+<th>Tilt of <span class="arithmatex">\(\hat{G}\)</span></th>
+<th>Effect on the scattered beam</th>
+<th>On the detector</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="arithmatex">\(\alpha\)</span> (in scattering plane)</td>
+<td>rotates by <span class="arithmatex">\(2\alpha\)</span>, i.e. <span class="arithmatex">\(\Delta(2\theta) = -2\alpha\)</span></td>
+<td><strong>radial</strong> shift (along the <span class="arithmatex">\(2\theta\)</span> direction)</td>
+</tr>
+<tr>
+<td><span class="arithmatex">\(\beta\)</span> (out of scattering plane)</td>
+<td>rotates by <span class="arithmatex">\(2\beta\sin\theta\)</span></td>
+<td><strong>azimuthal</strong> shift (along the <span class="arithmatex">\(\chi\)</span> / Debye-ring direction)</td>
+</tr>
+</tbody>
+</table>
+<p>The in-plane tilt is doubled, as for any mirror.  The out-of-plane tilt is
+reduced by <span class="arithmatex">\(\sin\theta\)</span>, so for low-angle reflections most of the visible
+displacement is radial.</p>
+<h3 id="step-4-projection-onto-the-flat-detector">Step 4 — Projection onto the flat detector<a class="headerlink" href="#step-4-projection-onto-the-flat-detector" title="Permanent link">&para;</a></h3>
+<p>Put the sample at the origin. Let the detector plane have unit normal
+<span class="arithmatex">\(\hat{n}_d\)</span> and lie a distance <span class="arithmatex">\(D\)</span> from the sample along <span class="arithmatex">\(\hat{n}_d\)</span>.  The
+scattered ray reaches the detector at</p>
+<div class="arithmatex">\[
+\mathbf{P} = \frac{D}{\hat{k}_f\cdot\hat{n}_d}\,\hat{k}_f .
+\]</div>
+<p>Varying <span class="arithmatex">\(\hat{k}_f\)</span> (both the numerator and the denominator change) gives the
+in-plane displacement:</p>
+<div class="arithmatex">\[
+\delta\mathbf{P} = \frac{D}{\hat{k}_f\cdot\hat{n}_d}
+\left[\delta\hat{k}_f
+- \frac{\delta\hat{k}_f\cdot\hat{n}_d}{\hat{k}_f\cdot\hat{n}_d}\,\hat{k}_f\right],
+\qquad \delta\mathbf{P}\cdot\hat{n}_d = 0 .
+\]</div>
+<p>The pixel displacement is <span class="arithmatex">\(\delta\mathbf{P}\)</span> projected onto the detector's
+two pixel axes and divided by the pixel size.  For a spot near the detector
+centre (<span class="arithmatex">\(\hat{k}_f \approx \hat{n}_d\)</span>) this reduces to
+<span class="arithmatex">\(\delta\mathbf{P} \approx D\,\delta\hat{k}_f\)</span>.</p>
+<p>In practice <code>simulate_laue_stack</code> does not use this linearisation.  It
+projects <span class="arithmatex">\(\mathbf{G}_\text{sat}\)</span> exactly with the <code>Camera</code> geometry, just like
+any Bragg reflection.  Steps 1–4 are for understanding and estimating the
+displacement.</p>
+<h3 id="step-5-energy-shift">Step 5 — Energy shift<a class="headerlink" href="#step-5-energy-shift" title="Permanent link">&para;</a></h3>
+<p>From Step 1, <span class="arithmatex">\(E = \hbar c\,|\mathbf{G}|^2 / (2|G_x|) = \hbar c\,|\mathbf{G}|/(2\sin\theta)\)</span>.
+Take the logarithmic derivative and use <span class="arithmatex">\(\delta\sin\theta = -\hat{x}\cdot\delta\hat{G} = -\alpha\cos\theta\)</span>:</p>
+<div class="arithmatex">\[
+\frac{\delta E}{E} = \frac{\delta G_\parallel}{|\mathbf{G}|} + \alpha\cot\theta .
+\]</div>
+<p>The <span class="arithmatex">\(m = +1\)</span> and <span class="arithmatex">\(m = -1\)</span> satellites therefore sit at energies on opposite
+sides of <span class="arithmatex">\(E_0\)</span>.  Near the edge of the spectrum, only one of the two may fall
+inside <span class="arithmatex">\([E_\text{min}, E_\text{max}]\)</span>.</p>
+<h3 id="worked-example">Worked example<a class="headerlink" href="#worked-example" title="Permanent link">&para;</a></h3>
+<p>Take a <span class="arithmatex">\(t = 50\)</span> nm film and a reflection with <span class="arithmatex">\(d_{hkl} = 1\)</span> Å
+(<span class="arithmatex">\(|\mathbf{G}| = 2\pi\)</span> Å<span class="arithmatex">\(^{-1}\)</span>), and suppose <span class="arithmatex">\(\hat{n}\)</span> lies entirely in the
+scattering plane, perpendicular to <span class="arithmatex">\(\mathbf{G}\)</span>.  For the first fringe:</p>
+<div class="arithmatex">\[
+|\delta\mathbf{G}| = 1.5 \times \frac{2\pi}{500\ \text{Å}} \approx 0.019\ \text{Å}^{-1},
+\qquad
+\alpha = \frac{0.019}{6.28} \approx 3.0\times10^{-3}\ \text{rad},
+\]</div>
+<div class="arithmatex">\[
+|\Delta(2\theta)| = 2\alpha \approx 6.0\ \text{mrad} \approx 0.34^\circ,
+\qquad
+|\delta\mathbf{P}| \approx D\cdot 2\alpha \approx 0.48\ \text{mm at } D = 80\ \text{mm},
+\]</div>
+<p>which is about 6 pixels on an 80 µm-pixel detector.  The displacement scales
+as <span class="arithmatex">\(1/(t\,|\mathbf{G}|)\)</span>, so thinner films and lower-order reflections give
+satellites that are easier to resolve.</p>
 <h3 id="why-flipping-hatn-alone-does-not-flip-the-satellite-side">Why flipping <span class="arithmatex">\(\hat{n}\)</span> alone does not flip the satellite side<a class="headerlink" href="#why-flipping-hatn-alone-does-not-flip-the-satellite-side" title="Permanent link">&para;</a></h3>
-<p>Both <span class="arithmatex">\(m=+1\)</span> (at <span class="arithmatex">\(+\Delta q_n\)</span>) and <span class="arithmatex">\(m=-1\)</span> (at <span class="arithmatex">\(-\Delta q_n\)</span>) are always
-enumerated.  The satellite energies <span class="arithmatex">\(E^{(m)}\)</span> depend on the actual
-<span class="arithmatex">\(\mathbf{G}_\text{sat}\)</span> vectors, which are unchanged by relabelling <span class="arithmatex">\(m\)</span>.
-Thus flipping <span class="arithmatex">\(\hat{n} \to -\hat{n}\)</span> merely swaps the <span class="arithmatex">\(m\)</span>-labels; it does
-not move any spot to a new detector position.</p>
-<p>The correct way to control which side the fringe appears on is to ensure the
-stacking direction <span class="arithmatex">\(\hat{n}_\text{crystal}\)</span> points <strong>from substrate toward
-surface</strong> (the growth direction).  For <span class="arithmatex">\(c\)</span>-axis GaN use <span class="arithmatex">\([001]\)</span> not <span class="arithmatex">\([00\bar 1]\)</span>.</p>
+<p>Both <span class="arithmatex">\(m=+1\)</span> (<span class="arithmatex">\(\delta\mathbf{G} = +1.5\,q\,\hat{n}\)</span>) and <span class="arithmatex">\(m=-1\)</span>
+(<span class="arithmatex">\(\delta\mathbf{G} = -1.5\,q\,\hat{n}\)</span>) are always enumerated.  Under
+<span class="arithmatex">\(\hat{n}\to-\hat{n}\)</span> the pair of offset vectors <span class="arithmatex">\(\{+\delta\mathbf{G},
+-\delta\mathbf{G}\}\)</span> is mapped onto itself, with the <span class="arithmatex">\(m\)</span>-labels swapped.  The
+set of <span class="arithmatex">\(\mathbf{G}_\text{sat}\)</span> vectors is unchanged, so Steps 1–5 give the
+same pixels and energies.  Flipping <span class="arithmatex">\(\hat{n}\)</span> does <strong>not</strong> move any
+spot.</p>
+<p>What the sign of <span class="arithmatex">\(\hat{n}\)</span> <em>does</em> affect is the layer phases
+<span class="arithmatex">\(e^{i\mathbf{Q}\cdot z_j\hat{n}}\)</span> in <span class="arithmatex">\(F_\text{stack}\)</span> (§3).  Reversing
+<span class="arithmatex">\(\hat{n}\)</span> reverses the stacking order, which changes how the layers interfere.
+In a strained or multi-layer stack this can make one side's fringes brighter
+than the other's.  To get the right <em>intensities</em>, make sure the stacking
+direction <span class="arithmatex">\(\hat{n}_\text{crystal}\)</span> points <strong>from substrate toward surface</strong>
+(the growth direction).  For <span class="arithmatex">\(c\)</span>-axis GaN use <span class="arithmatex">\([001]\)</span>, not <span class="arithmatex">\([00\bar 1]\)</span>.</p>
 <hr />
 <h2 id="5-signal-to-noise-considerations">5. Signal-to-noise considerations<a class="headerlink" href="#5-signal-to-noise-considerations" title="Permanent link">&para;</a></h2>
 <p>Satellite spots are intrinsically weaker than Bragg peaks:</p>

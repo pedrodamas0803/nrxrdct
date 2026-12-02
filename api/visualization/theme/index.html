@@ -324,23 +324,23 @@ default dark theme used for interactive exploration.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/nrxrdct/visualization/theme.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-69">69</a></span>
-<span class="normal"><a href="#__codelineno-0-70">70</a></span>
-<span class="normal"><a href="#__codelineno-0-71">71</a></span>
-<span class="normal"><a href="#__codelineno-0-72">72</a></span>
-<span class="normal"><a href="#__codelineno-0-73">73</a></span>
-<span class="normal"><a href="#__codelineno-0-74">74</a></span>
-<span class="normal"><a href="#__codelineno-0-75">75</a></span>
-<span class="normal"><a href="#__codelineno-0-76">76</a></span>
-<span class="normal"><a href="#__codelineno-0-77">77</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-69" name="__codelineno-0-69"></a><span class="k">def</span><span class="w"> </span><span class="nf">switch_to_dark_mode</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-70" name="__codelineno-0-70"></a><span class="w">    </span><span class="sd">"""</span>
-<a id="__codelineno-0-71" name="__codelineno-0-71"></a><span class="sd">    Switch matplotlib and nrxrdct's visualization widgets back to the</span>
-<a id="__codelineno-0-72" name="__codelineno-0-72"></a><span class="sd">    default dark theme used for interactive exploration.</span>
-<a id="__codelineno-0-73" name="__codelineno-0-73"></a>
-<a id="__codelineno-0-74" name="__codelineno-0-74"></a><span class="sd">    See :func:`switch_to_light_mode` for details on scope and timing.</span>
-<a id="__codelineno-0-75" name="__codelineno-0-75"></a><span class="sd">    """</span>
-<a id="__codelineno-0-76" name="__codelineno-0-76"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_DARK_RC</span><span class="p">)</span>
-<a id="__codelineno-0-77" name="__codelineno-0-77"></a>    <span class="n">_ph</span><span class="o">.</span><span class="n">set_theme</span><span class="p">(</span><span class="s2">"dark"</span><span class="p">)</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-69">69</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-70">70</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-71">71</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-72">72</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-73">73</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-74">74</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-75">75</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-76">76</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-77">77</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-69" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-69"></a><span class="k">def</span><span class="w"> </span><span class="nf">switch_to_dark_mode</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-70" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-70"></a><span class="w">    </span><span class="sd">"""</span>
+<a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-71" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-71"></a><span class="sd">    Switch matplotlib and nrxrdct's visualization widgets back to the</span>
+<a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-72" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-72"></a><span class="sd">    default dark theme used for interactive exploration.</span>
+<a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-73" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-73"></a>
+<a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-74" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-74"></a><span class="sd">    See :func:`switch_to_light_mode` for details on scope and timing.</span>
+<a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-75" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-75"></a><span class="sd">    """</span>
+<a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-76" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-76"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_DARK_RC</span><span class="p">)</span>
+<a id="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-77" name="nrxrdct.visualization.theme.switch_to_dark_mode--source--__codelineno-0-77"></a>    <span class="n">_ph</span><span class="o">.</span><span class="n">set_theme</span><span class="p">(</span><span class="s2">"dark"</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -386,47 +386,47 @@ viewer = StackViewer(volume)  # renders light, ready for a figure export</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>src/nrxrdct/visualization/theme.py</code></summary>
-              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-0-46">46</a></span>
-<span class="normal"><a href="#__codelineno-0-47">47</a></span>
-<span class="normal"><a href="#__codelineno-0-48">48</a></span>
-<span class="normal"><a href="#__codelineno-0-49">49</a></span>
-<span class="normal"><a href="#__codelineno-0-50">50</a></span>
-<span class="normal"><a href="#__codelineno-0-51">51</a></span>
-<span class="normal"><a href="#__codelineno-0-52">52</a></span>
-<span class="normal"><a href="#__codelineno-0-53">53</a></span>
-<span class="normal"><a href="#__codelineno-0-54">54</a></span>
-<span class="normal"><a href="#__codelineno-0-55">55</a></span>
-<span class="normal"><a href="#__codelineno-0-56">56</a></span>
-<span class="normal"><a href="#__codelineno-0-57">57</a></span>
-<span class="normal"><a href="#__codelineno-0-58">58</a></span>
-<span class="normal"><a href="#__codelineno-0-59">59</a></span>
-<span class="normal"><a href="#__codelineno-0-60">60</a></span>
-<span class="normal"><a href="#__codelineno-0-61">61</a></span>
-<span class="normal"><a href="#__codelineno-0-62">62</a></span>
-<span class="normal"><a href="#__codelineno-0-63">63</a></span>
-<span class="normal"><a href="#__codelineno-0-64">64</a></span>
-<span class="normal"><a href="#__codelineno-0-65">65</a></span>
-<span class="normal"><a href="#__codelineno-0-66">66</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="__codelineno-0-46" name="__codelineno-0-46"></a><span class="k">def</span><span class="w"> </span><span class="nf">switch_to_light_mode</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<a id="__codelineno-0-47" name="__codelineno-0-47"></a><span class="w">    </span><span class="sd">"""</span>
-<a id="__codelineno-0-48" name="__codelineno-0-48"></a><span class="sd">    Switch matplotlib and nrxrdct's visualization widgets to a light theme.</span>
-<a id="__codelineno-0-49" name="__codelineno-0-49"></a>
-<a id="__codelineno-0-50" name="__codelineno-0-50"></a><span class="sd">    Updates ``matplotlib.pyplot.rcParams`` — so plain ``plt.subplots()``-based</span>
-<a id="__codelineno-0-51" name="__codelineno-0-51"></a><span class="sd">    plots (e.g. :func:`~nrxrdct.visualization.plot_integrated_cake`,</span>
-<a id="__codelineno-0-52" name="__codelineno-0-52"></a><span class="sd">    :func:`~nrxrdct.visualization.plot_labeled_image`, or your own notebook</span>
-<a id="__codelineno-0-53" name="__codelineno-0-53"></a><span class="sd">    cells) render on a white background — and the internal palette used by</span>
-<a id="__codelineno-0-54" name="__codelineno-0-54"></a><span class="sd">    :class:`~nrxrdct.visualization.StackViewer` and the napari/Jupyter</span>
-<a id="__codelineno-0-55" name="__codelineno-0-55"></a><span class="sd">    profile viewers.</span>
-<a id="__codelineno-0-56" name="__codelineno-0-56"></a>
-<a id="__codelineno-0-57" name="__codelineno-0-57"></a><span class="sd">    Only figures created *after* calling this pick up the new theme; it does</span>
-<a id="__codelineno-0-58" name="__codelineno-0-58"></a><span class="sd">    not repaint widgets that are already displayed.</span>
-<a id="__codelineno-0-59" name="__codelineno-0-59"></a>
-<a id="__codelineno-0-60" name="__codelineno-0-60"></a><span class="sd">    Example:</span>
-<a id="__codelineno-0-61" name="__codelineno-0-61"></a><span class="sd">        &gt;&gt;&gt; from nrxrdct.visualization import switch_to_light_mode, StackViewer</span>
-<a id="__codelineno-0-62" name="__codelineno-0-62"></a><span class="sd">        &gt;&gt;&gt; switch_to_light_mode()</span>
-<a id="__codelineno-0-63" name="__codelineno-0-63"></a><span class="sd">        &gt;&gt;&gt; viewer = StackViewer(volume)  # renders light, ready for a figure export</span>
-<a id="__codelineno-0-64" name="__codelineno-0-64"></a><span class="sd">    """</span>
-<a id="__codelineno-0-65" name="__codelineno-0-65"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_LIGHT_RC</span><span class="p">)</span>
-<a id="__codelineno-0-66" name="__codelineno-0-66"></a>    <span class="n">_ph</span><span class="o">.</span><span class="n">set_theme</span><span class="p">(</span><span class="s2">"light"</span><span class="p">)</span>
+              <div class="highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-46">46</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-47">47</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-48">48</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-49">49</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-50">50</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-51">51</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-52">52</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-53">53</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-54">54</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-55">55</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-56">56</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-57">57</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-58">58</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-59">59</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-60">60</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-61">61</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-62">62</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-63">63</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-64">64</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-65">65</a></span>
+<span class="normal"><a href="#nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-66">66</a></span></pre></div></td><td class="code"><div><pre><span></span><code><a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-46" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-46"></a><span class="k">def</span><span class="w"> </span><span class="nf">switch_to_light_mode</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-47" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-47"></a><span class="w">    </span><span class="sd">"""</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-48" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-48"></a><span class="sd">    Switch matplotlib and nrxrdct's visualization widgets to a light theme.</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-49" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-49"></a>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-50" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-50"></a><span class="sd">    Updates ``matplotlib.pyplot.rcParams`` — so plain ``plt.subplots()``-based</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-51" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-51"></a><span class="sd">    plots (e.g. :func:`~nrxrdct.visualization.plot_integrated_cake`,</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-52" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-52"></a><span class="sd">    :func:`~nrxrdct.visualization.plot_labeled_image`, or your own notebook</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-53" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-53"></a><span class="sd">    cells) render on a white background — and the internal palette used by</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-54" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-54"></a><span class="sd">    :class:`~nrxrdct.visualization.StackViewer` and the napari/Jupyter</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-55" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-55"></a><span class="sd">    profile viewers.</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-56" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-56"></a>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-57" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-57"></a><span class="sd">    Only figures created *after* calling this pick up the new theme; it does</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-58" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-58"></a><span class="sd">    not repaint widgets that are already displayed.</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-59" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-59"></a>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-60" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-60"></a><span class="sd">    Example:</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-61" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-61"></a><span class="sd">        &gt;&gt;&gt; from nrxrdct.visualization import switch_to_light_mode, StackViewer</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-62" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-62"></a><span class="sd">        &gt;&gt;&gt; switch_to_light_mode()</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-63" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-63"></a><span class="sd">        &gt;&gt;&gt; viewer = StackViewer(volume)  # renders light, ready for a figure export</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-64" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-64"></a><span class="sd">    """</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-65" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-65"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">rcParams</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">_LIGHT_RC</span><span class="p">)</span>
+<a id="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-66" name="nrxrdct.visualization.theme.switch_to_light_mode--source--__codelineno-0-66"></a>    <span class="n">_ph</span><span class="o">.</span><span class="n">set_theme</span><span class="p">(</span><span class="s2">"light"</span><span class="p">)</span>
 </code></pre></div></td></tr></table></div>
             </details>
     </div>

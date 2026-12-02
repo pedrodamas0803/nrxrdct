@@ -171,6 +171,8 @@
     </li>
     <li class="toctree-l4"><a class="reference internal" href="#nrxrdct.rietveld.refine_dict--microstrain-mustrain">Microstrain (mustrain)</a>
     </li>
+    <li class="toctree-l4"><a class="reference internal" href="#nrxrdct.rietveld.refine_dict--recognised-keys">Recognised keys</a>
+    </li>
         </ul>
     </li>
     </ul>
@@ -280,19 +282,48 @@
     <div class="doc doc-contents first">
 
         <p>Pre-built GSAS-II refinement dictionary templates for common microstructure models.</p>
-<p>These dictionaries can be passed directly to GSAS-II phase/histogram objects to
-enable specific refinement models without hand-crafting the parameter structure.</p>
+<p>These dictionaries are the defaults of
+:meth:<code>~nrxrdct.rietveld.refinement.BaseRefinement.refine_crystallite_size</code>,
+:meth:<code>~nrxrdct.rietveld.refinement.BaseRefinement.refine_mustrain</code> and
+:meth:<code>~nrxrdct.rietveld.refinement.BaseRefinement.refine_preferential_orientation</code>.
+Copy and modify one to change starting values, axes or mixing coefficients.</p>
+<p>GSAS-II's own <code>G2Phase.set_HAP_refinements</code> only reads part of these keys
+(e.g. it ignores <code>"equatorial"</code>/<code>"axial"</code> and the March–Dollase ratio and
+axis), so the <code>BaseRefinement</code> methods write the model definition into the
+project directly.</p>
 <h4 id="nrxrdct.rietveld.refine_dict--preferred-orientation">Preferred orientation<a class="headerlink" href="#nrxrdct.rietveld.refine_dict--preferred-orientation" title="Permanent link">&para;</a></h4>
 <p>MD_DICT   : March–Dollase model along [1 1 1]
-SH_DICT   : Spherical-harmonics model with cylindrical symmetry along [0 0 1]</p>
+SH_DICT   : Spherical-harmonics model of order 4 (cylindrical sample symmetry)</p>
 <h4 id="nrxrdct.rietveld.refine_dict--crystallite-size">Crystallite size<a class="headerlink" href="#nrxrdct.rietveld.refine_dict--crystallite-size" title="Permanent link">&para;</a></h4>
 <p>SIZE_ISO_DICT  : Isotropic size model
 SIZE_UNI_DICT  : Uniaxial size model along [0 0 1]
-SIZE_GEN_DICT  : Generalized (anisotropic) size model</p>
+SIZE_ELL_DICT  : Ellipsoidal (symmetry-constrained tensor) size model
+SIZE_GEN_DICT  : Alias of <code>SIZE_ELL_DICT</code> kept for backward compatibility</p>
 <h4 id="nrxrdct.rietveld.refine_dict--microstrain-mustrain">Microstrain (mustrain)<a class="headerlink" href="#nrxrdct.rietveld.refine_dict--microstrain-mustrain" title="Permanent link">&para;</a></h4>
-<p>MUSTRAIN_ISO_DICT  : Isotropic strain model (1000 µε)
-MUSTRAIN_UNI_DICT  : Uniaxial strain model along [0 0 1] (1000 µε)
+<p>MUSTRAIN_ISO_DICT  : Isotropic strain model
+MUSTRAIN_UNI_DICT  : Uniaxial strain model along [0 0 1]
 MUSTRAIN_GEN_DICT  : Generalized (Stephens) strain model</p>
+<h4 id="nrxrdct.rietveld.refine_dict--recognised-keys">Recognised keys<a class="headerlink" href="#nrxrdct.rietveld.refine_dict--recognised-keys" title="Permanent link">&para;</a></h4>
+<p>Size / Mustrain:
+    <code>type</code>        model name (see above)
+    <code>refine</code>      refine the model parameters (bool)
+    <code>value</code>       starting isotropic value (µm for Size, µε for Mustrain);
+                    also used to initialise the uniaxial, ellipsoidal and
+                    generalized parameters
+    <code>equatorial</code>  uniaxial value perpendicular to the axis
+    <code>axial</code>       uniaxial value along the axis
+    <code>axis</code>        unique axis <code>[h, k, l]</code> (<code>direction</code> is accepted too)
+    <code>LGmix</code>       Lorentzian fraction, a float or <code>{"value": .., "refine": ..}</code>
+    <code>terms</code>       ellipsoidal Size only: which of <code>S11</code> … <code>S23</code> to refine
+                    (default the diagonal <code>S11</code>, <code>S22</code>, <code>S33</code>; GSAS-II
+                    does not constrain the ellipsoid by symmetry)</p>
+<p>Pref.Ori.:
+    <code>Model</code>  <code>"MD"</code> or <code>"SH"</code>
+    <code>Ref</code>    refine the ratio (MD) or the coefficients (SH)
+    <code>Ratio</code>  March–Dollase ratio <em>r</em> (MD only)
+    <code>Axis</code>   March–Dollase axis <code>[h, k, l]</code> (MD only)
+    <code>SHord</code>  even spherical-harmonics order (SH only)
+    <code>SHcoef</code> starting coefficients keyed by GSAS-II name (SH only, optional)</p>
 
 
 

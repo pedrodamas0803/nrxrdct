@@ -75,18 +75,26 @@ import scipy.ndimage as _ndi
 from scipy.optimize import least_squares, linear_sum_assignment, minimize
 from scipy.spatial.transform import Rotation
 
+from .camera import Camera
 from .simulation import (
     BM32_KB,
     E_MAX_eV,
     E_MIN_eV,
     F2_THRESHOLD,
     precompute_allowed_hkl,
+    rotate_U_about_axis,
     rotate_U_about_crystal_axis,
     simulate_laue,
     simulate_laue_stack,
     simulate_mixed_phases,
     symmetry_equivalent_axes,
 )
+
+# Eiger 4M sensor spec (fixed detector geometry, independent of camera.py's
+# BM32-specific DD/XCEN/... starting-calibration constants).
+_EIGER4M_N_PIX_H = 2068  # columns (px)
+_EIGER4M_N_PIX_V = 2162  # rows    (px)
+_EIGER4M_PIXEL_MM = 0.075  # pixel pitch (mm)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Result containers
@@ -5222,6 +5230,346 @@ def search_twin_orientation_image(
 
     results.sort(key=lambda c: c.score, reverse=True)
     return results
+
+
+@dataclass
+class GeScreenResult(_ResultMixin):
+    """
+    Result of :func:`screen_ge100_orientation`.
+
+    Attributes:
+        U ((3, 3) ndarray): Final orientation matrix, after the stage-4 local
+            polish (:attr:`polish`.U).
+        camera (Camera): Eiger 4M camera used for the screen — centred,
+            untilted, at the user-supplied sample-to-detector distance.
+        b_angle_deg (float): Rotation (degrees) about the crystal b-axis
+            [010] on the winning beam path (stage 1).
+        a_angle_deg (float): Rotation (degrees) about the crystal a-axis
+            [100] on the winning beam path (stage 2), applied on top of
+            *b_angle_deg*.
+        c_angle_deg (float): Rotation (degrees) about the crystal c-axis
+            [001] on the winning beam path (stage 3), applied on top of
+            *a_angle_deg*.
+        score (float): Score of *U* (:attr:`polish`.score).
+        b_angles_deg, b_scores ((N,) ndarray): Every angle tried / score
+            obtained in stage 1 (single starting point), for diagnostics.
+        a_angles_deg ((N,) ndarray): Angle grid used in stage 2.
+        a_scores ((K1, N) ndarray): Score of every (stage-1 beam member,
+            stage-2 angle) pair — row *i* is the stage-2 curve started from
+            the *i*-th stage-1 survivor (see :attr:`candidates` for which
+            b-angle each row corresponds to before stage-2 pruning).
+        c_angles_deg ((N,) ndarray): Angle grid used in stage 3.
+        c_scores ((K2, N) ndarray): Score of every (stage-2 beam member,
+            stage-3 angle) pair, same layout as *a_scores*.
+        candidates (list of dict): Top *beam_width* candidates surviving
+            stage 3, sorted best-first, each
+            `{"U", "score", "b_angle_deg", "a_angle_deg", "c_angle_deg"}`.
+            `candidates[0]` is what stage 4 polishes. Inspect the rest when
+            the polished result looks wrong — the true orientation is often
+            one of the runners-up.
+        polish (ImageRefinementResult): Full result of the stage-4 local
+            refinement (:func:`refine_orientation_image`) starting from
+            `candidates[0]`.
+"""
+
+    U: np.ndarray
+    camera: Camera
+    b_angle_deg: float
+    a_angle_deg: float
+    c_angle_deg: float
+    score: float
+    b_angles_deg: np.ndarray = field(repr=False)
+    b_scores: np.ndarray = field(repr=False)
+    a_angles_deg: np.ndarray = field(repr=False)
+    a_scores: np.ndarray = field(repr=False)
+    c_angles_deg: np.ndarray = field(repr=False)
+    c_scores: np.ndarray = field(repr=False)
+    candidates: list = field(repr=False)
+    polish: "ImageRefinementResult" = field(repr=False)
+
+    def __str__(self) -> str:
+        return (
+            f"GeScreenResult  b={self.b_angle_deg:.1f}°  "
+            f"a={self.a_angle_deg:.1f}°  "
+            f"c={self.c_angle_deg:.1f}°  "
+            f"|δpolish|={float(np.degrees(np.linalg.norm(self.polish.rotvec))):.3f}°  "
+            f"score={self.score:.1f}  "
+            f"(top of {len(self.candidates)} candidates)"
+        )
+
+
+def screen_ge100_orientation(
+    image: np.ndarray,
+    dd_mm: float,
+    *,
+    tilt_deg: float = 40.0,
+    tilt_axis: str = "y",
+    beam_width: int = 5,
+    b_screen_deg: float = 45.0,
+    b_step_deg: float = 1.0,
+    a_screen_deg: float = 3.0,
+    a_step_deg: float = 1.0,
+    c_step_deg: float = 1.0,
+    match_radius_px: float = 15.0,
+    polish_max_angle_deg: float = 3.0,
+    polish_kernel_sigma: float = 0.3,
+    polish_bg_sigma: float = 251.0,
+    polish_method: str = "Powell",
+    polish_options: "dict | None" = None,
+    E_min: float = E_MIN_eV,
+    E_max: float = E_MAX_eV,
+    source: str = "bending_magnet",
+    source_kwargs: "dict | None" = None,
+    f2_thresh: float = F2_THRESHOLD,
+    verbose: bool = False,
+) -> GeScreenResult:
+    """
+    Screen candidate orientation matrices for a Ge (100) Laue calibration
+    standard against a raw detector image, to seed automatic calibration.
+
+    The calibrant is a Ge (100) wafer mounted at a fixed, known sample-tilt
+    of *tilt_deg* about the lab *tilt_axis*. Four stages, run as a **beam
+    search**: instead of keeping only the single best angle after each
+    discrete stage (which can never recover if that single choice was
+    wrong), the top *beam_width* candidates are carried forward and each one
+    is re-screened in the next stage; only after the last discrete stage is
+    the beam collapsed to the single overall best candidate for polishing.
+
+    1. **Coarse screen about the crystal b-axis** [010]: from the tilted
+       reference orientation, step *b_step_deg* at a time out to
+       *b_screen_deg*, scoring each candidate with a single
+       :func:`~nrxrdct.laue.simulate_laue` call (`geometry_only=True`, one
+       evaluation — no optimiser) against the raw image intensity. Keep the
+       top *beam_width* angles.
+
+    2. **Short screen about the crystal a-axis** [100]: from *each* stage-1
+       survivor, step *a_step_deg* at a time out to *a_screen_deg*, scored
+       the same way. Keep the overall top *beam_width* (b, a) pairs.
+
+    3. **Full screen about the crystal c-axis** [001]: from *each* stage-2
+       survivor, step *c_step_deg* at a time across the full 360°, scored
+       the same way. The overall top *beam_width* (b, a, c) triples become
+       :attr:`GeScreenResult.candidates`; the single best is carried to
+       stage 4.
+
+    4. **Local polish**: starting from the stage-3 winner,
+       :func:`refine_orientation_image` runs a bounded (±*polish_max_angle_deg*)
+       gradient-based optimisation (Gaussian-convolution objective, default
+       `Powell`) to refine the orientation to sub-pixel/sub-degree accuracy.
+       This is the returned orientation.
+
+    **Discrete-stage scoring** (stages 1-3) For each simulated spot, the
+    predicted intensity is multiplied by the brightest real pixel found
+    within *match_radius_px* of the predicted position (a tolerant lookup,
+    since geometry is still coarse at this stage), summed over all spots.
+    Gap / invalid pixels must be flagged negative (Eiger convention: −1) in
+    *image* and are excluded. The stage-4 polish instead uses the smooth
+    FFT Gaussian-convolution objective shared with the rest of the
+    image-based refinement functions (*polish_kernel_sigma*/*polish_bg_sigma*),
+    which is better suited to gradient-based optimisation.
+
+    Runtime scales roughly linearly with *beam_width* from stage 2 onward
+    (stage 3 alone runs `beam_width * 360 / c_step_deg` simulations) — if
+    the result still looks wrong, check :attr:`GeScreenResult.candidates`
+    before raising *beam_width* further; the true orientation is often
+    already present as a lower-ranked candidate.
+
+    **Camera** Built internally as an Eiger 4M (2068 × 2162 px, 75 µm pixels)
+    centred on the detector (`xcen = 1034`, `ycen = 1081`), untilted
+    (`xbet = xgam = 0`), at the user-supplied *dd_mm*.
+
+    Args:
+        image ((ny, nx) ndarray): Raw Eiger 4M detector frame. Gap/invalid
+            pixels must be flagged negative.
+        dd_mm (float): Sample-to-detector distance (mm).
+        tilt_deg (float): Known sample tilt (degrees) applied about
+            *tilt_axis* to the identity orientation to build the starting
+            reference. Default `40.0`.
+        tilt_axis (`'x'` | `'y'` | `'z'`): Lab-frame axis of the sample tilt.
+            Default `'y'`.
+        beam_width (int): Number of candidates carried forward between
+            stages 1-3. Default `5`.
+        b_screen_deg (float): Stage-1 screen range (degrees) about the
+            crystal b-axis, from 0 up to and including this value.
+            Default `45.0`.
+        b_step_deg (float): Stage-1 angular step (degrees). Default `1.0`.
+        a_screen_deg (float): Stage-2 screen range (degrees) about the
+            crystal a-axis, from 0 up to and including this value.
+            Default `3.0`.
+        a_step_deg (float): Stage-2 angular step (degrees). Default `1.0`.
+        c_step_deg (float): Stage-3 angular step (degrees) over the full
+            360° screen about the crystal c-axis. Default `1.0`.
+        match_radius_px (float): Radius (pixels) of the disk searched around
+            each predicted spot for the brightest real pixel, in stages 1-3.
+            Default `15.0`.
+        polish_max_angle_deg (float): Stage-4 local-refinement bound
+            (degrees per rotation axis) around the stage-3 winner.
+            Default `3.0`.
+        polish_kernel_sigma, polish_bg_sigma, polish_method, polish_options:
+            Forwarded to :func:`refine_orientation_image` as
+            `kernel_sigma`, `bg_sigma`, `method`, `options`.
+        E_min, E_max (float): Photon energy range (eV) for the simulation.
+        source, source_kwargs: Forwarded to :func:`simulate_laue`.
+        f2_thresh (float): Structure-factor threshold used only to size the
+            allowed-HKL table (irrelevant to the discrete-stage score, since
+            it uses `geometry_only=True`).
+        verbose (bool): Print the score at every angle tried in stages 1-3,
+            the beam kept after each stage, and the stage-4 refinement
+            summary.
+
+    Returns:
+        GeScreenResult: Best candidate orientation (post-polish), the
+            surviving beam, and full per-stage diagnostics.
+
+    Example::
+
+        result = laue.screen_ge100_orientation(raw_frame, dd_mm=115.0, verbose=True)
+        print(result)
+        # GeScreenResult  b=12.0°  a=1.0°  c=203.0°  |δpolish|=0.184°  score=48213.7  (top of 5 candidates)
+        U0, camera = result.U, result.camera
+        for c in result.candidates:
+            print(c["b_angle_deg"], c["a_angle_deg"], c["c_angle_deg"], c["score"])
+"""
+    import xrayutilities as xu
+
+    crystal = xu.materials.Ge
+    camera = Camera(
+        dd=dd_mm,
+        xcen=_EIGER4M_N_PIX_H / 2.0,
+        ycen=_EIGER4M_N_PIX_V / 2.0,
+        xbet=0.0,
+        xgam=0.0,
+        pixelsize=_EIGER4M_PIXEL_MM,
+        n_pix_h=_EIGER4M_N_PIX_H,
+        n_pix_v=_EIGER4M_N_PIX_V,
+        kf_direction="Z>0",
+    )
+
+    allowed_hkl = precompute_allowed_hkl(
+        crystal, E_max_eV=E_max, E_ref_eV=0.5 * (E_min + E_max), f2_thresh=f2_thresh,
+    )
+
+    ny, nx = image.shape
+    valid = image >= 0
+    img = image.astype(np.float64)
+    img[~valid] = 0.0
+
+    r = int(round(match_radius_px))
+    yy, xx = np.mgrid[-r : r + 1, -r : r + 1]
+    disk = (xx**2 + yy**2) <= match_radius_px**2
+
+    def _score(U_cand: np.ndarray) -> float:
+        spots = simulate_laue(
+            crystal, U_cand, camera,
+            E_min=E_min, E_max=E_max,
+            source=source, source_kwargs=source_kwargs,
+            allowed_hkl=allowed_hkl,
+            geometry_only=True,
+        )
+        s = 0.0
+        for sp in spots:
+            xc, yc = sp["pix"]
+            col, row = int(round(xc)), int(round(yc))
+            row0, col0 = row - r, col - r
+            row1, col1 = row + r + 1, col + r + 1
+            ir0, ir1 = max(0, row0), min(ny, row1)
+            ic0, ic1 = max(0, col0), min(nx, col1)
+            if ir0 >= ir1 or ic0 >= ic1:
+                continue
+            m = disk[ir0 - row0 : ir1 - row0, ic0 - col0 : ic1 - col0] & valid[ir0:ir1, ic0:ic1]
+            if not m.any():
+                continue
+            s += float(sp["intensity"]) * float(img[ir0:ir1, ic0:ic1][m].max())
+        return s
+
+    U0 = rotate_U_about_axis(np.eye(3), tilt_deg, axis=tilt_axis)
+
+    # ── stage 1: coarse screen about the crystal b-axis (single start) ──────
+    b_angles = np.arange(0.0, b_screen_deg + 1e-9, b_step_deg)
+    b_scores = np.array([_score(rotate_U_about_crystal_axis(U0, float(ang), [0, 1, 0])) for ang in b_angles])
+    if verbose:
+        for ang, s in zip(b_angles, b_scores):
+            print(f"  b={ang:6.1f}°  score={s:.1f}")
+
+    order = np.argsort(b_scores)[::-1][:beam_width]
+    beam = [
+        {
+            "U": rotate_U_about_crystal_axis(U0, float(b_angles[i]), [0, 1, 0]),
+            "score": float(b_scores[i]),
+            "b_angle_deg": float(b_angles[i]),
+            "a_angle_deg": None,
+            "c_angle_deg": None,
+        }
+        for i in order
+    ]
+    if verbose:
+        print("stage 1 beam:", [(m["b_angle_deg"], round(m["score"], 1)) for m in beam])
+
+    # ── stage 2: short screen about the crystal a-axis (beam) ───────────────
+    a_angles = np.arange(0.0, a_screen_deg + 1e-9, a_step_deg)
+    a_scores = np.empty((len(beam), len(a_angles)))
+    a_pool = []
+    for row, member in enumerate(beam):
+        for col, ang in enumerate(a_angles):
+            U_cand = rotate_U_about_crystal_axis(member["U"], float(ang), [1, 0, 0])
+            s = _score(U_cand)
+            a_scores[row, col] = s
+            a_pool.append({
+                "U": U_cand, "score": s,
+                "b_angle_deg": member["b_angle_deg"], "a_angle_deg": float(ang), "c_angle_deg": None,
+            })
+    a_pool.sort(key=lambda c: c["score"], reverse=True)
+    beam = a_pool[:beam_width]
+    if verbose:
+        print("stage 2 beam:", [(m["b_angle_deg"], m["a_angle_deg"], round(m["score"], 1)) for m in beam])
+
+    # ── stage 3: full screen about the crystal c-axis (beam) ────────────────
+    c_angles = np.arange(0.0, 360.0, c_step_deg)
+    c_scores = np.empty((len(beam), len(c_angles)))
+    c_pool = []
+    for row, member in enumerate(beam):
+        for col, ang in enumerate(c_angles):
+            U_cand = rotate_U_about_crystal_axis(member["U"], float(ang), [0, 0, 1])
+            s = _score(U_cand)
+            c_scores[row, col] = s
+            c_pool.append({
+                "U": U_cand, "score": s,
+                "b_angle_deg": member["b_angle_deg"], "a_angle_deg": member["a_angle_deg"], "c_angle_deg": float(ang),
+            })
+    c_pool.sort(key=lambda c: c["score"], reverse=True)
+    candidates = c_pool[:beam_width]
+    best = candidates[0]
+    if verbose:
+        print("stage 3 top candidates:")
+        for c in candidates:
+            print(
+                f"    b={c['b_angle_deg']:.1f}°  a={c['a_angle_deg']:.1f}°  "
+                f"c={c['c_angle_deg']:.1f}°  score={c['score']:.1f}"
+            )
+
+    # ── stage 4: local polish around the overall best candidate ─────────────
+    polish = refine_orientation_image(
+        crystal, best["U"], camera, image,
+        kernel_sigma=polish_kernel_sigma,
+        bg_sigma=polish_bg_sigma,
+        E_min=E_min, E_max=E_max,
+        allowed_hkl=allowed_hkl,
+        max_angle_deg=polish_max_angle_deg,
+        method=polish_method,
+        options=polish_options,
+        verbose=verbose,
+    )
+
+    return GeScreenResult(
+        U=polish.U, camera=camera,
+        b_angle_deg=best["b_angle_deg"], a_angle_deg=best["a_angle_deg"], c_angle_deg=best["c_angle_deg"],
+        score=polish.score,
+        b_angles_deg=b_angles, b_scores=b_scores,
+        a_angles_deg=a_angles, a_scores=a_scores,
+        c_angles_deg=c_angles, c_scores=c_scores,
+        candidates=candidates,
+        polish=polish,
+    )
 
 
 @dataclass

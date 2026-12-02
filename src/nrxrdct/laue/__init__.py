@@ -3,6 +3,15 @@ nrxrdct.laue — Laue diffraction simulation utilities.
 """
 
 from .camera import Camera, CalibrationResult
+from .components import (
+    ComponentCandidate,
+    bin_image_stack,
+    load_laue_stack,
+    find_ub_candidates_nmf,
+    plot_component_candidates,
+    refine_component_candidate_manual,
+    save_ub_candidates,
+)
 from .crystal import build_b2, build_bcc, crystal_from_cif, crystals_from_cifs
 from .interactive import (
     CalibrationState,
@@ -11,6 +20,7 @@ from .interactive import (
     interactive_orientation,
 )
 from .fitting import (
+    GeScreenResult,
     ImageRefinementResult,
     StackImageRefinementResult,
     StrainImageRefinementResult,
@@ -41,6 +51,7 @@ from .fitting import (
     laue_strain_thickness_stack_residuals,
     refine_orientation_image,
     refine_orientation_image_stack,
+    screen_ge100_orientation,
     search_orientation_image,
     search_strain_image,
     search_twin_orientation_image,
@@ -140,6 +151,7 @@ from .segmentation import (
 )
 from .map import GrainMap, parse_scan_title
 from .layered_map import LayeredMap
+from .compare import compare_grain_populations
 from .fit_io import read_fit_file, read_raw, prepare_image, F_from_UBB0, plot_fit_frame, inspect_fit_map
 from .simulation import (
     BM32_KB,
@@ -237,6 +249,14 @@ __all__ = [
     # Camera / detector
     "Camera",
     "CalibrationResult",
+    # NMF candidate-UB discovery
+    "ComponentCandidate",
+    "bin_image_stack",
+    "load_laue_stack",
+    "find_ub_candidates_nmf",
+    "plot_component_candidates",
+    "refine_component_candidate_manual",
+    "save_ub_candidates",
     # Simulation
     "print_absorption_table",
     "clear_allowed_hkl_cache",
@@ -288,6 +308,7 @@ __all__ = [
     "GrainMap",
     "LayeredMap",
     "parse_scan_title",
+    "compare_grain_populations",
     # Interactive orientation / calibration tools
     "OrientationState",
     "interactive_orientation",
@@ -313,6 +334,8 @@ __all__ = [
     "refine_strain_image",
     "refine_strain_image_stack",
     "refine_strain_thickness_image_stack",
+    "GeScreenResult",
+    "screen_ge100_orientation",
     # Orientation fitting
     "OrientationFitResult",
     "StackFitResult",

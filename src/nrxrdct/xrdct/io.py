@@ -122,6 +122,47 @@ def read_volume_from_file(input_file: Path, slicing: tuple | None = None) -> np.
     return volume
 
 
+def sanitize_esd(y: np.ndarray, err: np.ndarray) -> np.ndarray:
+    """
+    Replace non-positive or non-finite uncertainties by a Poisson estimate.
+
+    GSAS-II's xye reader (before April 2026) computes ``1/esd**2`` and, on
+    the resulting ZeroDivisionError, stops reading with ``x``/``y`` one point
+    longer than ``w``; newer versions skip ``y``/``w`` but keep ``x`` for a
+    negative esd. Either way the stored data arrays are ragged and the next
+    ``.gpx`` reload fails. ``sqrt(max(y, 1))`` matches the ``w = 1/y`` weight
+    GSAS-II itself uses when no esd is given.
+
+    Args:
+        y (np.ndarray): Intensity values.
+        err (np.ndarray): Per-point uncertainties.
+
+    Returns:
+        np.ndarray: Uncertainties, all strictly positive and finite.
+    """
+    err = np.asarray(err, dtype=float)
+    good = np.isfinite(err) & (err > 0)
+    return np.where(good, err, np.sqrt(np.clip(np.nan_to_num(y), 1.0, None)))
+
+
+def is_placeholder_esd(y: np.ndarray, err: np.ndarray) -> bool:
+    """
+    Return ``True`` if ``err`` is just ``sqrt(max(y, 1))`` everywhere.
+
+    Older versions of :func:`save_xy_file` wrote that as the "Sigma" column
+    when given no uncertainties, so such a column carries no information
+    beyond ``y`` and should be treated as missing.
+    """
+    y = np.asarray(y, dtype=float)
+    err = np.asarray(err, dtype=float)
+    if y.shape != err.shape:
+        return False
+    # Files are written with fmt="%.6f": allow for that rounding.
+    return bool(
+        np.allclose(err, np.sqrt(np.clip(np.nan_to_num(y), 1.0, None)), rtol=1e-5, atol=2e-6)
+    )
+
+
 def save_xy_file(
     x: np.ndarray,
     y: np.ndarray,
@@ -136,8 +177,18 @@ def save_xy_file(
     Args:
         x (np.ndarray): Scattering axis values (e.g. 2-theta in degrees).
         y (np.ndarray): Intensity values.
-        err (np.ndarray or None, optional): Per-point uncertainties. Defaults to
-            an array of zeros when not provided.
+        err (np.ndarray or None, optional): Per-point uncertainties (e.g.
+            pyFAI's propagated ``sigma`` from
+            :func:`~nrxrdct.azimuthal.integration.azimuthal_integration_1d`).
+            Written as a third ("Sigma") column so GSAS-II and
+            :meth:`~nrxrdct.rietveld.refinement.BaseRefinement._compute_gof_chi2`
+            can use real per-point weights. Zero, negative or non-finite
+            values are replaced by ``sqrt(max(y, 1))`` (see
+            :func:`sanitize_esd`). If ``None`` (default), only two columns
+            are written: a made-up ``sqrt(y)`` column would be
+            indistinguishable from real uncertainties downstream, whereas
+            without one GSAS-II weights by ``1/y`` and ``_compute_gof_chi2``
+            estimates the noise level from the data.
         output_file (Path, optional): Destination file path
             (default ``"integrated_data.xy"``).
         unit (str, optional): Label for the scattering-angle axis written into
@@ -145,14 +196,18 @@ def save_xy_file(
         verbose (bool, optional): If ``True``, print the output path after saving
             (default ``True``).
     """
-    if not isinstance(err, np.ndarray):
-        err = np.zeros_like(y)
+    if err is None:
+        columns = [x, y]
+        names = f"{unit}  Intensity"
+    else:
+        columns = [x, y, sanitize_esd(y, err)]
+        names = f"{unit}  Intensity  Sigma"
     header = (
-        f"# pyFAI multi-geometry azimuthal integration\n"
-        f"# Unit: {unit}\n"
-        f"# Columns: {unit}  Intensity  Sigma\n"
+        f"pyFAI multi-geometry azimuthal integration\n"
+        f"Unit: {unit}\n"
+        f"Columns: {names}"
     )
-    np.savetxt(str(output_file), np.column_stack([x, y]), fmt="%.6f")
+    np.savetxt(str(output_file), np.column_stack(columns), fmt="%.6f", header=header)
     if verbose:
         print(f"Integrated pattern saved to:\n  {str(output_file)}")
 
@@ -167,19 +222,21 @@ def read_xy_file(input_file: Path = "integrated_data.xy") -> tuple[np.ndarray, .
     Returns:
         tuple: Columns unpacked as separate arrays (e.g. ``(x, y)`` or ``(x, y, err)``).
     """
-    return np.loadtxt(str(input_file), unpack=True)
+    return np.loadtxt(str(input_file), unpack=True, comments=["#", "%", "//"])
 
 
 def write_starting_instrument_pars(
     output_file: Path = Path("instrument_init.instprm"),
     polarization: float = 0.99,
     wavelength: float = 1.5418,
+    overrides: dict | None = None,
+    overwrite: bool = False,
 ) -> Path:
     """
     Write a minimal GSAS-II instrument parameter file with starting (unfitted) values.
 
-    The file is skipped without error if it already exists, so this function is
-    safe to call at the start of a workflow.
+    Unless ``overwrite=True``, the file is skipped without error if it already
+    exists, so this function is safe to call at the start of a workflow.
 
     Args:
         output_file (Path, optional): Destination ``.instprm`` file
@@ -187,27 +244,43 @@ def write_starting_instrument_pars(
         polarization (float, optional): Beam polarization fraction (default 0.99).
         wavelength (float, optional): Incident wavelength in angstrom
             (default 1.5418 Å, Cu Kα).
+        overrides (dict, optional): Parameter name → value replacing the
+            defaults (e.g. ``{"W": 12.3, "X": 0.4}`` from
+            :func:`~nrxrdct.rietveld.instrument_estimate.estimate_profile_parameters`).
+        overwrite (bool, optional): Rewrite the file even if it exists (default ``False``).
 
     Returns:
         Path: Path to the (existing or newly created) instrument parameter file.
     """
+    values = {
+        "Lam": wavelength,
+        "Zero": 0.0,
+        "Polariz.": polarization,
+        "Azimuth": 0.0,
+        "U": 0.0,
+        "V": 0.0,
+        "W": 1.0,
+        "X": 0.0,
+        # Lorentzian terms start at 0 so a term that is neither inferred nor
+        # refined adds no broadening; W alone gives a finite Gaussian width.
+        "Y": 0.0,
+        "Z": 0.0,
+        # GSAS-II's CW profile code uses max(SH/L, 0.002), and its refinement
+        # writes SH/L back clamped to >= 0.0005; start at the effective floor
+        # so the stored value is the one actually used.
+        "SH/L": 0.002,
+    }
+    if overrides:
+        unknown = set(overrides) - set(values)
+        if unknown:
+            raise KeyError(f"Unknown instrument parameter(s): {sorted(unknown)}")
+        values.update(overrides)
     lines = [
         "#GSAS-II instrument parameter file\n",
         "Type:PXC\n",
         "Bank:1\n",
-        f"Lam:{wavelength}\n",
-        "Zero:0.0\n",
-        f"Polariz.:{polarization}\n",
-        "Azimuth:0.0\n",
-        "U:0.0\n",
-        "V:0.0\n",
-        "W:1.0\n",
-        "X:0.0\n",
-        "Y:5.0\n",
-        "Z:0.0\n",
-        "SH/L:0.0001\n",
-    ]
-    if os.path.exists(str(output_file)):
+    ] + [f"{key}:{val}\n" for key, val in values.items()]
+    if os.path.exists(str(output_file)) and not overwrite:
         return output_file
     with open(str(output_file), "w") as f:
         f.writelines(lines)
@@ -277,4 +350,4 @@ def write_calibrated_intrument_pars(
     print("\nIn your sample refinements:")
     print("  - Use this file as INST_PARAMS")
     print("  - Fix Zero, W, X, Y (carry from calibration)")
-    print("  - U, V, SH/L remain fixed at 0 / 0.0001")
+    print("  - U, V, SH/L remain fixed at 0 / 0 / 0.002")

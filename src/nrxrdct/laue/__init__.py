@@ -200,6 +200,8 @@ from .simulation import (
     strain_broadening,
     strain_spot_jacobian,
     synchrotron_spectrum,
+    xray_tube_spectrum,
+    filter_transmission,
     U_from_matstarlab,
     rotate_U_about_axis,
     rotate_U_about_crystal_axis,
@@ -219,6 +221,9 @@ __all__ = [
     "spectrum_bm",
     "spectrum_undulator",
     "synchrotron_spectrum",
+    # Laboratory X-ray tube spectra
+    "xray_tube_spectrum",
+    "filter_transmission",
     # KB mirror optics
     "kb_reflectivity",
     "BM32_KB",

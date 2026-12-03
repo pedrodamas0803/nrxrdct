@@ -31,7 +31,9 @@ LP = \\frac{1 + \\cos^2 2\\theta}{2} \\cdot \\frac{\\lambda^2}{\\sin 2\\theta},
 \\qquad \\lambda = hc/E
 $$
 
-- $S(E)$ — synchrotron spectrum (bending magnet, wiggler, or undulator); no bremsstrahlung
+- $S(E)$ — synchrotron spectrum (bending magnet, wiggler, or undulator), or a
+  laboratory X-ray tube spectrum from :func:`xray_tube_spectrum` (Ebel 1999,
+  any anode) passed through the `'tabulated'` source
 
 **Synchrotron spectra**
 
@@ -604,6 +606,356 @@ def synchrotron_spectrum(E_eV):
     elif SOURCE_TYPE == "undulator":
         return spectrum_undulator(E_eV)
     raise ValueError(f"Unknown SOURCE_TYPE: {SOURCE_TYPE!r}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LABORATORY X-RAY TUBE SPECTRA (Ebel 1999)
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# H. Ebel, "X-ray tube spectra", X-Ray Spectrom. 28, 255-266 (1999).
+# Continuum + characteristic K/L lines with anode self-absorption, for any
+# anode element (all atomic data from xraylib).  Use the result through the
+# 'tabulated' source of every simulator (see :func:`xray_tube_spectrum`).
+
+_TUBE_CONST_CONTINUUM = 1.35e9   # photons / (s sr mA keV)
+_TUBE_CONST = {"K": 5.0e13, "L": 6.9e13}   # photons / (s sr mA)
+_TUBE_B = {"K": 0.35, "L": 0.25}
+# Electrons in each ionised shell (Ebel's z_jk).  Ebel uses z_L = 8 for the
+# whole L shell; it is split over the subshells by occupancy (sum = 8).
+_TUBE_Z_SHELL = {"K": 2, "L1": 2, "L2": 2, "L3": 4}
+_TUBE_SHELLS = ("K", "L1", "L2", "L3")
+_TUBE_LINES_BY_SHELL: dict | None = None
+
+
+def _tube_lines_by_shell() -> dict:
+    """{initial shell: [(IUPAC line name, final shell, xraylib macro), ...]}."""
+    global _TUBE_LINES_BY_SHELL
+    if _TUBE_LINES_BY_SHELL is None:
+        import re
+
+        import xraylib
+
+        # IUPAC macros such as KL3_LINE, L3M5_LINE (Siegbahn aliases excluded).
+        pat = re.compile(r"^(K|L1|L2|L3)([LMNOPQ]\d)_LINE$")
+        out = {s: [] for s in _TUBE_SHELLS}
+        for name in dir(xraylib):
+            m = pat.match(name)
+            # Skip intra-shell (L→L) transitions: those are Coster-Kronig, not lines.
+            if (m and m.group(1)[0] != m.group(2)[0]
+                    and hasattr(xraylib, f"{m.group(2)}_SHELL")):
+                out[m.group(1)].append(
+                    (name[: -len("_LINE")], m.group(2), getattr(xraylib, name))
+                )
+        _TUBE_LINES_BY_SHELL = out
+    return _TUBE_LINES_BY_SHELL
+
+
+def filter_transmission(energy_eV, filters):
+    """
+    Transmission ``exp(-sum mu_i rho_i t_i)`` of a stack of absorbers.
+
+    Args:
+        energy_eV (array_like): Photon energies in eV.
+        filters (sequence of tuple): Each entry is ``(material, thickness_mm)``
+            for a pure element (density from xraylib) or
+            ``(material, thickness_mm, density_g_cm3)`` for any chemical
+            formula understood by ``xraylib.CompoundParser``
+            (e.g. ``("Al2O3", 0.5, 3.95)``).
+
+    Returns:
+        np.ndarray: Transmission (0-1), same shape as *energy_eV*.
+    """
+    import xraylib
+
+    E_keV = np.atleast_1d(np.asarray(energy_eV, dtype=float)) / 1e3
+    T = np.ones_like(E_keV)
+    for f in filters:
+        if len(f) == 2:
+            material, t_mm = f
+            try:
+                rho = float(xraylib.ElementDensity(xraylib.SymbolToAtomicNumber(material)))
+            except Exception:
+                raise ValueError(
+                    f"Filter material {material!r} is not a pure element: give "
+                    "(material, thickness_mm, density_g_cm3)."
+                ) from None
+        elif len(f) == 3:
+            material, t_mm, rho = f
+        else:
+            raise ValueError(
+                f"Filter {f!r}: expected (material, thickness_mm) or "
+                "(material, thickness_mm, density_g_cm3)."
+            )
+        if t_mm < 0:
+            raise ValueError(f"Filter {f!r}: thickness must be >= 0.")
+        mu = np.array([xraylib.CS_Total_CP(material, e) for e in E_keV])
+        T *= np.exp(-mu * float(rho) * float(t_mm) * 0.1)   # mm -> cm
+    return T.reshape(np.shape(energy_eV))
+
+
+def _tube_mean_depth(rho_zm, eta, U):
+    """Ebel's mean depth of photon generation rho*z_bar [g/cm^2], U > 1."""
+    lnU = np.log(U)
+    return (rho_zm * (0.49269 - 1.0987 * eta + 0.78557 * eta ** 2) * lnU
+            / (0.70256 - 1.09865 * eta + 1.0046 * eta ** 2 + lnU))
+
+
+def _tube_absorption_factor(chi, rho_z):
+    """f(chi) = (1 - exp(-2 chi rho_z)) / (2 chi rho_z); f -> 1 as x -> 0."""
+    x = np.atleast_1d(2.0 * np.asarray(chi, dtype=float) * np.asarray(rho_z, dtype=float))
+    out = np.ones_like(x)
+    m = x > 1e-12
+    out[m] = -np.expm1(-x[m]) / x[m]
+    return out
+
+
+def _tube_line_density(edges, E_line, profile, width_eV):
+    """Unit-area line profile averaged over each energy bin (1/eV)."""
+    from scipy.special import erf
+
+    widths = np.diff(edges)
+    if width_eV <= 0:
+        out = np.zeros(len(widths))
+        i = np.searchsorted(edges, E_line) - 1
+        if 0 <= i < len(widths):
+            out[i] = 1.0 / widths[i]
+        return out
+    if profile == "lorentz":
+        cdf = 0.5 + np.arctan((edges - E_line) / (0.5 * width_eV)) / np.pi
+    else:  # Gaussian, width_eV = FWHM
+        sigma = width_eV / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+        cdf = 0.5 * (1.0 + erf((edges - E_line) / (np.sqrt(2.0) * sigma)))
+    return np.diff(cdf) / widths
+
+
+def xray_tube_spectrum(
+    anode,
+    voltage_kV,
+    current_mA,
+    energy_eV,
+    take_off_deg,
+    incidence_deg=90.0,
+    filters=(),
+    include_lines=True,
+    line_width="natural",
+    coster_kronig=True,
+):
+    """
+    Emitted spectrum of a laboratory X-ray tube with any anode (Ebel model).
+
+    Implements H. Ebel, X-Ray Spectrom. 28, 255-266 (1999): bremsstrahlung
+    continuum plus characteristic K and L lines, with self-absorption of the
+    radiation inside the anode (Ebel's mean depth of ionisation) and
+    attenuation in the window / filters.  All atomic data (attenuation, edges,
+    fluorescence yields, radiative rates, Coster-Kronig probabilities, level
+    widths) come from xraylib, so any element can be used as anode.  The model
+    is calibrated for ~5-50 kV and usable, with reduced accuracy, to ~100 kV.
+
+    Feed the result into any simulator through the ``'tabulated'`` source::
+
+        E = np.arange(1_000.0, 40_000.0, 2.0)
+        tube = xray_tube_spectrum("W", 40, 30, E, take_off_deg=6,
+                                  filters=[("Be", 0.125)])
+        spots = simulate_laue_stack(
+            stack, cam, source="tabulated",
+            source_kwargs={"energy_eV": tube["energy_eV"],
+                           "flux": tube["flux_total"]},
+        )
+
+    The simulators normalise the spectrum to max = 1, so the current only
+    affects absolute fluxes, not simulated spot intensities.
+
+    Args:
+        anode (str or int): Anode element symbol (``"W"``, ``"Cu"``, ...) or
+            atomic number.
+        voltage_kV (float): Tube voltage (kV).  Sets the Duane-Hunt cutoff
+            ``E_max = voltage_kV`` keV, the continuum shape and the
+            overvoltage of each line.
+        current_mA (float): Tube current (mA).  All fluxes scale linearly.
+        energy_eV (array_like): Strictly increasing photon-energy grid (eV,
+            all > 0).  Lines are integrated over the bins of this grid, so
+            their area is conserved on any grid, but they are only resolved
+            when the step is below the line width (a few eV for natural
+            widths).
+        take_off_deg (float): X-ray take-off angle from the anode surface (deg).
+        incidence_deg (float): Electron incidence angle from the anode surface
+            (deg); 90 = normal incidence.
+        filters (sequence of tuple): Absorbers between anode and sample,
+            **including the tube window**, e.g. ``[("Be", 0.125), ("Al", 0.1)]``.
+            See :func:`filter_transmission`.  Empty = spectrum at the anode.
+        include_lines (bool): Add the characteristic K and L lines.
+        line_width (str or float): ``"natural"`` → Lorentzian with natural
+            width (sum of the two level widths); a number → Gaussian FWHM in
+            eV (e.g. a detector response).
+        coster_kronig (bool): Include L1→L2, L1→L3 and L2→L3 Coster-Kronig
+            vacancy transfers.
+
+    Returns:
+        dict with keys
+
+        * ``energy_eV`` — the input grid.
+        * ``flux_continuum``, ``flux_lines``, ``flux_total`` — photons / (s sr eV).
+        * ``lines`` — :class:`pandas.DataFrame` (``line``, ``shell``,
+          ``energy_eV``, ``width_eV``, ``intensity`` [photons / (s sr)],
+          after filters), sorted by energy.
+        * ``params`` — the input parameters and units.
+    """
+    import warnings
+
+    import pandas as pd
+    import xraylib
+
+    # ── Inputs ────────────────────────────────────────────────────────────────
+    if isinstance(anode, (int, np.integer)):
+        Z = int(anode)
+    else:
+        try:
+            Z = int(xraylib.SymbolToAtomicNumber(str(anode)))
+        except Exception:
+            raise ValueError(f"Unknown anode element {anode!r}.") from None
+    E = np.asarray(energy_eV, dtype=float)
+    if E.ndim != 1 or E.size < 2:
+        raise ValueError("energy_eV must be a 1-D array with at least 2 points.")
+    if np.any(E <= 0) or np.any(np.diff(E) <= 0):
+        raise ValueError("energy_eV must be positive and strictly increasing.")
+    if voltage_kV <= 0 or current_mA < 0:
+        raise ValueError("voltage_kV must be > 0 and current_mA >= 0.")
+    if not (0 < take_off_deg <= 90 and 0 < incidence_deg <= 90):
+        raise ValueError("take_off_deg and incidence_deg must be in (0, 90].")
+    if not (line_width == "natural"
+            or (isinstance(line_width, (int, float)) and line_width >= 0)):
+        raise ValueError("line_width must be 'natural' or a FWHM >= 0 in eV.")
+    if voltage_kV > 100:
+        warnings.warn(
+            f"Ebel model used at {voltage_kV} kV, outside its calibrated range "
+            "(~5-50 kV, usable to ~100 kV).", stacklevel=2,
+        )
+
+    E0 = float(voltage_kV)              # keV (electron energy)
+    E_keV = E / 1e3
+    A = float(xraylib.AtomicWeight(Z))
+    geom = np.sin(np.radians(incidence_deg)) / np.sin(np.radians(take_off_deg))
+    T = filter_transmission(E, filters) if len(filters) else np.ones_like(E)
+
+    # ── Ebel depth parameters ─────────────────────────────────────────────────
+    J = 0.0135 * Z                                                   # keV
+    rho_zm = (A / Z) * (0.787e-5 * np.sqrt(J) * E0 ** 1.5 + 0.735e-6 * E0 ** 2)
+    lnZ = np.log(Z)
+    eta = E0 ** (0.1382 - 0.9211 / np.sqrt(Z)) * (
+        0.1904 - 0.2236 * lnZ + 0.1292 * lnZ ** 2 - 0.01491 * lnZ ** 3
+    )
+
+    # ── Continuum ─────────────────────────────────────────────────────────────
+    cont = np.zeros_like(E)
+    m = E_keV < E0
+    if m.any():
+        Ek = E_keV[m]
+        x = 1.109 - 0.00435 * Z + 0.00175 * E0
+        mu = np.array([xraylib.CS_Total(Z, e) for e in Ek])
+        f_abs = _tube_absorption_factor(mu * geom, _tube_mean_depth(rho_zm, eta, E0 / Ek))
+        # Ebel: photons / (s sr mA keV)  →  per eV
+        cont[m] = _TUBE_CONST_CONTINUUM * Z * (E0 / Ek - 1.0) ** x * f_abs / 1e3
+    cont *= current_mA * T
+
+    # ── Characteristic lines ──────────────────────────────────────────────────
+    lines_flux = np.zeros_like(E)
+    rows = []
+    if include_lines:
+        mid = 0.5 * (E[1:] + E[:-1])
+        edges = np.concatenate(([2 * E[0] - mid[0]], mid, [2 * E[-1] - mid[-1]]))
+
+        # Ionisations per shell (Ebel's const * 1/S * R), zero below the edge.
+        edge_keV, ionis = {}, {}
+        for shell in _TUBE_SHELLS:
+            try:
+                Ee = float(xraylib.EdgeEnergy(Z, getattr(xraylib, f"{shell}_SHELL")))
+            except Exception:
+                Ee = 0.0
+            edge_keV[shell] = Ee
+            U0 = E0 / Ee if Ee > 0 else 0.0
+            if U0 <= 1.0:
+                ionis[shell] = 0.0
+                continue
+            lnU, sU = np.log(U0), np.sqrt(U0)
+            core = U0 * lnU + 1.0 - U0
+            fam = shell[0]
+            inv_S = (_TUBE_Z_SHELL[shell] * _TUBE_B[fam] / Z) * core * (
+                1.0 + 16.05 * np.sqrt(J / Ee) * (sU * lnU + 2.0 * (1.0 - sU)) / core
+            )
+            R = (1.0 - 0.0081517 * Z + 3.613e-5 * Z ** 2
+                 + 0.009583 * Z * np.exp(-U0) + 0.001141 * E0)
+            ionis[shell] = _TUBE_CONST[fam] * inv_S * R
+
+        vac = dict(ionis)
+        if coster_kronig:
+            def _ck(trans):
+                try:
+                    return float(xraylib.CosKronTransProb(Z, trans))
+                except Exception:
+                    return 0.0
+            f12, f13, f23 = (_ck(xraylib.FL12_TRANS), _ck(xraylib.FL13_TRANS),
+                             _ck(xraylib.FL23_TRANS))
+            vac["L2"] = ionis["L2"] + f12 * ionis["L1"]
+            vac["L3"] = ionis["L3"] + f13 * ionis["L1"] + f23 * vac["L2"]
+
+        for shell in _TUBE_SHELLS:
+            if vac[shell] <= 0:
+                continue
+            shell_macro = getattr(xraylib, f"{shell}_SHELL")
+            # Generation depth set by the overvoltage of the ionised shell.
+            rho_z = _tube_mean_depth(rho_zm, eta, E0 / edge_keV[shell])
+            try:
+                omega = float(xraylib.FluorYield(Z, shell_macro))
+            except Exception:
+                continue
+            for name, final, macro in _tube_lines_by_shell()[shell]:
+                try:
+                    p = float(xraylib.RadRate(Z, macro))
+                    E_line = float(xraylib.LineEnergy(Z, macro))
+                    mu_line = float(xraylib.CS_Total(Z, E_line))
+                except Exception:
+                    continue
+                if p <= 0 or E_line <= 0:
+                    continue
+                f_abs = _tube_absorption_factor(mu_line * geom, rho_z)[0]
+                T_line = (float(filter_transmission([E_line * 1e3], filters)[0])
+                          if len(filters) else 1.0)
+                intensity = vac[shell] * omega * p * f_abs * current_mA * T_line
+
+                if line_width == "natural":
+                    # Sum of both level widths; a level missing from xraylib
+                    # contributes 0 (w = 0 puts the line in a single bin).
+                    w = 0.0
+                    for s_macro in (shell_macro, getattr(xraylib, f"{final}_SHELL")):
+                        try:
+                            w += 1e3 * float(xraylib.AtomicLevelWidth(Z, s_macro))
+                        except Exception:
+                            pass
+                    profile = "lorentz"
+                else:
+                    w, profile = float(line_width), "gauss"
+                lines_flux += intensity * _tube_line_density(edges, E_line * 1e3, profile, w)
+                rows.append({"line": name, "shell": shell, "energy_eV": E_line * 1e3,
+                             "width_eV": w, "intensity": intensity})
+
+    lines_df = (pd.DataFrame(rows, columns=["line", "shell", "energy_eV",
+                                            "width_eV", "intensity"])
+                .sort_values("energy_eV").reset_index(drop=True))
+
+    return {
+        "energy_eV": E,
+        "flux_continuum": cont,
+        "flux_lines": lines_flux,
+        "flux_total": cont + lines_flux,
+        "lines": lines_df,
+        "params": {
+            "anode": anode, "Z": Z, "voltage_kV": voltage_kV,
+            "current_mA": current_mA, "take_off_deg": take_off_deg,
+            "incidence_deg": incidence_deg, "filters": list(filters),
+            "line_width": line_width, "coster_kronig": coster_kronig,
+            "units": "flux: photons / (s sr eV); lines.intensity: photons / (s sr)",
+        },
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1503,9 +1855,11 @@ def _make_spectrum_fn(source, source_kwargs=None, kb_params=None):
         * `'bending_magnet'` — Kim 1989 analytical BM spectrum (fast).
         * `'wiggler'` — same formula scaled by number of poles (fast).
         * `'undulator'` — Gaussian harmonic model (fast).
-        * `'flat'` — uniform weight of 1.0 (fast, for testing).
+        * `'flat'` — uniform weight of 1.0 (fast, for testing).  No mirror
+          correction of any kind: M1/M2 are not applied and `kb_params` is
+          ignored.
 
-        For these four analytical sources, the BM32 M1 + M2 mirror
+        For the other three analytical sources, the BM32 M1 + M2 mirror
         reflectivities (`BM32_M1`, `BM32_M2`; analytical Fresnel formula via
         :func:`kb_reflectivity`, same as the KB correction below) are always
         applied in addition to `kb_params`. M1/M2 are the elements that
@@ -1550,7 +1904,8 @@ def _make_spectrum_fn(source, source_kwargs=None, kb_params=None):
     kb_params : dict or None
         Forwarded to :func:`kb_reflectivity` for **analytical sources only**.
         Silently ignored for `'shadow4'` and `'tabulated'` because mirror
-        reflectivity is already embedded in those spectra.
+        reflectivity is already embedded in those spectra, and for `'flat'`,
+        which is always a bare uniform spectrum.
 
     Returns:
     fn : callable `(E_eV: float) -> float`
@@ -1587,6 +1942,35 @@ def _make_spectrum_fn(source, source_kwargs=None, kb_params=None):
         f_arr = np.asarray(source_kwargs["flux"], dtype=float)
         # KB reflectivity assumed already included — ignore kb_params
 
+    # Interpolated sources already carry all mirror effects (or, for a lab
+    # tube, have none): return before any kb_reflectivity call, which would
+    # otherwise require shadow4 just to build lookup tables that go unused.
+    if source in ("shadow4", "tabulated"):
+        from scipy.interpolate import interp1d
+        f_max = f_arr.max()
+        if f_max <= 0:
+            raise ValueError("Spectrum flux array is all-zero or negative.")
+        _interp = interp1d(
+            e_arr, f_arr / f_max,
+            kind="linear", bounds_error=False, fill_value=0.0,
+        )
+
+        def _sw_tab(E):
+            E_arr = np.atleast_1d(np.asarray(E, dtype=float))
+            out = np.asarray(_interp(E_arr), dtype=float)
+            return float(out[0]) if np.ndim(E) == 0 else out
+
+        return _sw_tab
+
+    # 'flat' is a bare uniform spectrum: no M1/M2, and kb_params is ignored.
+    if source == "flat":
+        def _sw_flat(E):
+            if np.ndim(E) == 0:
+                return 1.0
+            return np.ones(np.shape(E), dtype=float)
+
+        return _sw_flat
+
     # ── KB reflectivity lookup table (computed once per unique parameter set) ─
     if kb_params is not None:
         _kb_key = tuple(sorted(kb_params.items()))
@@ -1619,25 +2003,6 @@ def _make_spectrum_fn(source, source_kwargs=None, kb_params=None):
     _m1_scale = _mirror_scale(BM32_M1)
     _m2_scale = _mirror_scale(BM32_M2)
 
-    if source in ("shadow4", "tabulated"):
-        from scipy.interpolate import interp1d
-        f_max = f_arr.max()
-        if f_max <= 0:
-            raise ValueError("Spectrum flux array is all-zero or negative.")
-        _interp = interp1d(
-            e_arr, f_arr / f_max,
-            kind="linear", bounds_error=False, fill_value=0.0,
-        )
-
-        def _sw(E):
-            E_arr = np.atleast_1d(np.asarray(E, dtype=float))
-            out = np.asarray(_interp(E_arr), dtype=float)
-            if _kb_scale is not None:
-                out = out * _kb_scale(E_arr)
-            return float(out[0]) if np.ndim(E) == 0 else out
-
-        return _sw
-
     # ── Analytical sources — array-compatible ────────────────────────────────
     _Ec    = source_kwargs.get("Ec_eV", E_CRIT_eV)
     _N_bm  = source_kwargs.get("N_poles", 40) if source == "wiggler" else 1
@@ -1658,8 +2023,6 @@ def _make_spectrum_fn(source, source_kwargs=None, kb_params=None):
             for _n in range(1, 2 * _nh, 2):
                 En = _n * _E1
                 out += (1.0 / _n) * np.exp(-0.5 * ((E_arr - En) / (En * _sig)) ** 2)
-        elif source == "flat":
-            out = np.ones_like(E_arr)
         else:
             raise ValueError(
                 f"Unknown source {source!r}.  "
@@ -2069,7 +2432,7 @@ def simulate_laue(
 
     kb_params : dict or None, optional
         KB mirror reflectivity correction (see :func:`kb_reflectivity`).
-        Ignored for `'shadow4'` and `'tabulated'` sources.
+        Ignored for `'shadow4'`, `'tabulated'` and `'flat'` sources.
 
     f2_thresh : float, optional
         Minimum `|F|^2` threshold (arbitrary units, same scale as

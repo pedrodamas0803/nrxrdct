@@ -7,10 +7,11 @@ requires-python = ">=3.11"
 dependencies = [
     "dill>=0.3.8",
     "h5py>=3.16.0",
-    "ipykernel>=7.3.0",
+    "ipykernel>=6.29,<7",
     "ipympl==0.9.4",
     "jupyterlab>=4.6.2",
     "matplotlib==3.8.0",
+    "notebook>=7.6.1",
     "numpy==1.26.4",
     "pandas>=2.2.0",
     "pybaselines>=1.1.0",
@@ -51,6 +52,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "nbconvert[webpdf]>=7.17.1",
     "pytest>=9.1.1",
 ]
 

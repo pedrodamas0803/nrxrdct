@@ -5,7 +5,6 @@ Jupyter notebooks.
 
 from __future__ import annotations
 
-import asyncio
 from typing import Optional
 
 import matplotlib.pyplot as plt
@@ -96,28 +95,73 @@ def select_roi(
     return mask, list(_vertices)
 
 
-async def select_roi_nb(
+class ROISelection:
+    """
+    Handle returned by :func:`select_roi_nb`.
+
+    The selection is filled in by matplotlib callbacks while the figure is
+    live; read :attr:`mask` / :attr:`verts` in a later notebook cell.
+
+    Attributes:
+        verts (list): Polygon vertices as (x, y) tuples in image (pixel)
+            coordinates. Empty until a polygon has been closed.
+        done (bool): ``True`` once a polygon has been closed (or Escape
+            pressed).
+    """
+
+    def __init__(self, shape: tuple[int, int]):
+        self._shape = shape
+        self.verts: list[tuple[float, float]] = []
+        self.done: bool = False
+        self.fig = None
+        self.ax = None
+        self.selector = None  # keep a reference so it isn't garbage-collected
+
+    @property
+    def mask(self) -> np.ndarray:
+        """Boolean array of shape ``image.shape[:2]``, ``True`` inside the
+        polygon. All-False if no polygon has been selected."""
+        rows, cols = self._shape
+        if not self.verts:
+            return np.zeros((rows, cols), dtype=bool)
+        y_idx, x_idx = np.mgrid[:rows, :cols]
+        points = np.column_stack([x_idx.ravel(), y_idx.ravel()])
+        return MplPath(self.verts).contains_points(points).reshape(rows, cols)
+
+    def __repr__(self) -> str:
+        state = f"{len(self.verts)} vertices" if self.verts else "no polygon yet"
+        return f"ROISelection({state}, done={self.done})"
+
+
+def select_roi_nb(
     image: np.ndarray,
     ax: Optional[plt.Axes] = None,
     cmap: str = "gray",
-    title: str = "Draw polygon — click to add vertices, press Enter to confirm",
+    title: str = "Draw polygon — click to add vertices, click the first vertex to close",
     **imshow_kwargs,
-) -> tuple[np.ndarray, list[tuple[float, float]]]:
+) -> ROISelection:
     """
-    Jupyter-native version of :func:`select_roi`.
+    Jupyter-native, non-blocking version of :func:`select_roi`.
 
-    Uses ``await asyncio.sleep()`` instead of a blocking ``plt.pause()`` loop,
-    so it cooperates with Jupyter's running asyncio event loop.
+    Displays the image and returns immediately with an :class:`ROISelection`
+    handle. Draw the polygon in the figure, then read the result in the
+    **next** cell::
+
+        sel = select_roi_nb(image)      # cell 1: draw the polygon
+        mask, verts = sel.mask, sel.verts   # cell 2
+
+    The cell must not block: ipympl needs the kernel to be idle to render the
+    figure and to receive mouse/keyboard events.
 
     Requirements:
         - ``%matplotlib widget`` (ipympl) must be active in the notebook.
-        - Call with ``await``: ``mask, verts = await select_roi_nb(image)``.
 
     Controls:
         - **Left click** — add a vertex.
-        - **Right-click / backspace** — remove the last vertex.
-        - **Enter** — confirm the polygon.
-        - **Escape** — cancel (returns an all-False mask).
+        - **Click the first vertex** — close and confirm the polygon.
+        - **Escape** — clear the polygon / cancel.
+        - After closing, drag vertices to adjust; :attr:`ROISelection.verts`
+          stays up to date.
 
     Args:
         image (np.ndarray): 2-D (or 3-D RGB/RGBA) array to display.
@@ -128,13 +172,9 @@ async def select_roi_nb(
         **imshow_kwargs: Extra keyword arguments forwarded to ``ax.imshow``.
 
     Returns:
-        mask (np.ndarray): Boolean array of shape ``image.shape[:2]``;
-            ``True`` inside the selected polygon, ``False`` outside.
-        vertices (list): Polygon vertices as (x, y) tuples in image (pixel)
-            coordinates. Empty list if the selection was cancelled.
+        ROISelection: handle exposing ``.mask``, ``.verts`` and ``.done``.
     """
-    own_figure = ax is None
-    if own_figure:
+    if ax is None:
         fig, ax = plt.subplots(figsize=(16, 9))
     else:
         fig = ax.figure
@@ -142,45 +182,30 @@ async def select_roi_nb(
     ax.imshow(image, cmap=cmap, **imshow_kwargs)
     ax.set_title(title)
 
-    rows, cols = image.shape[:2]
-
-    _vertices: list[tuple[float, float]] = []
-    _done = [False]
+    sel = ROISelection(image.shape[:2])
+    sel.fig, sel.ax = fig, ax
 
     def _onselect(verts: list[tuple[float, float]]) -> None:
-        _vertices.clear()
-        _vertices.extend(verts)
-        _done[0] = True
+        sel.verts = list(verts)
+        sel.done = True
+        ax.set_title(f"ROI selected ({len(verts)} vertices)")
+        fig.canvas.draw_idle()
 
-    selector = PolygonSelector(  # noqa: F841
+    def _on_key(event) -> None:
+        if event.key == "escape":
+            sel.verts = []
+            sel.done = True
+            ax.set_title("ROI cancelled")
+            fig.canvas.draw_idle()
+
+    sel.selector = PolygonSelector(
         ax,
         _onselect,
         useblit=False,
         props=dict(color="red", linewidth=1.5),
         handle_props=dict(markersize=6),
     )
-
-    def _on_key(event) -> None:
-        if event.key == "escape":
-            _done[0] = True
-
     fig.canvas.mpl_connect("key_press_event", _on_key)
 
     plt.show()
-
-    while not _done[0]:
-        fig.canvas.draw_idle()
-        await asyncio.sleep(0.05)
-
-    selector.disconnect_events()
-    ax.set_title("ROI confirmed" if _vertices else "ROI cancelled")
-    fig.canvas.draw_idle()
-
-    if not _vertices:
-        return np.zeros((rows, cols), dtype=bool), []
-
-    y_idx, x_idx = np.mgrid[:rows, :cols]
-    points = np.column_stack([x_idx.ravel(), y_idx.ravel()])
-    mask = MplPath(_vertices).contains_points(points).reshape(rows, cols)
-
-    return mask, list(_vertices)
+    return sel

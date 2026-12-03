@@ -6160,6 +6160,108 @@ def _sync_3d_views(fig, ax_a, ax_b):
     fig.canvas.mpl_connect("motion_notify_event", _on_move)
 
 
+_KF_GEOMETRY_NAMES = {
+    "Z>0": "top reflection",
+    "Y>0": "side reflection",
+    "Y<0": "side reflection",
+    "X>0": "transmission",
+    "X<0": "back-reflection",
+}
+
+
+def _is_back_reflection(camera) -> bool:
+    return camera is not None and getattr(camera, "kf_direction", None) == "X<0"
+
+
+def _detector_geometry_lab(camera, source_lab_mm):
+    """
+    `(center, corners, v_half)` of `camera`'s active area in the LT lab frame
+    (mm): `corners` is `(4, 3)`, `v_half` the half-height vector from the
+    centre towards the top image edge. `None` if any reference pixel does
+    not map back onto the detector plane.
+    """
+    def _pixel_point(xcam, ycam):
+        kf_hat = camera.pixel_to_kf(np.array([xcam]), np.array([ycam]))[0]
+        return _camera_hit_point_lab(camera, kf_hat, source_lab_mm=source_lab_mm)
+
+    c_pt = _pixel_point(camera.xcen, camera.ycen)
+    r_pt = _pixel_point(camera.xcen + camera.Nh / 2.0, camera.ycen)
+    u_pt = _pixel_point(camera.xcen, camera.ycen - camera.Nv / 2.0)
+    if c_pt is None or r_pt is None or u_pt is None:
+        return None
+    h_vec, v_vec = r_pt - c_pt, u_pt - c_pt
+    corners = np.array([
+        c_pt + h_vec + v_vec, c_pt - h_vec + v_vec,
+        c_pt - h_vec - v_vec, c_pt + h_vec - v_vec,
+    ])
+    return c_pt, corners, v_vec
+
+
+def _draw_detector(ax, camera, det_geom):
+    """Draw the detector panel; label it just beyond its top edge so the
+    label never sits on the beam axis (which crosses the panel centre in
+    back-reflection). Returns the legend handle."""
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+    c_pt, corners, v_half = det_geom
+    ax.add_collection3d(Poly3DCollection(
+        [corners], facecolor="#dddddd", edgecolor="#dddddd",
+        linewidths=1.4, alpha=0.2,
+    ))
+    ax.text(*(c_pt + 1.15 * v_half), f"detector (dd = {camera.dd:.1f} mm)",
+            color="#dddddd", fontsize=7, ha="center", va="bottom")
+    return Line2D([0], [0], color="#dddddd", lw=2, label="detector (true scale)")
+
+
+def _draw_incident_beam(ax, camera, det_geom, origin, diagram_scale, beam_color):
+    """
+    Draw the incident beam arriving at `origin` along +x. Returns
+    `(points_used_for_extent, legend_handles)`.
+
+    In back-reflection (`kf_direction == "X<0"`) the detector sits upstream
+    of the sample and the beam passes through its central hole, so the
+    arrow is started *behind* the detector plane and the crossing point is
+    marked -- otherwise the short default arrow starts in the empty gap
+    between detector and sample and the geometry reads wrongly.
+    """
+    handles = []
+    if _is_back_reflection(camera) and det_geom is not None:
+        corners = det_geom[1]
+        overshoot = max(0.3 * diagram_scale, 0.2 * camera.dd)
+        tail = np.array([corners[:, 0].min() - overshoot, 0.0, 0.0])
+        length = float(np.linalg.norm(origin - tail))
+        ax.quiver(*tail, *(origin - tail), color=beam_color, linewidth=2.2,
+                  arrow_length_ratio=min(0.15, 0.15 * diagram_scale / length))
+        handles.append(Line2D([0], [0], color=beam_color, lw=2,
+                              label="incident beam (+x, through detector)"))
+        pts = [tail]
+        hole = _camera_hit_point_lab(camera, np.array([-1.0, 0.0, 0.0]),
+                                     source_lab_mm=origin)
+        if hole is not None:
+            ax.scatter(*hole, s=70, facecolors="none", edgecolors=beam_color,
+                       linewidths=1.6, depthshade=False)
+            handles.append(Line2D([0], [0], marker="o", color="none",
+                                  markerfacecolor="none",
+                                  markeredgecolor=beam_color, markersize=7,
+                                  label="beam crossing detector plane"))
+            pts.append(hole)
+        return pts, handles
+
+    tail = origin - np.array([diagram_scale, 0.0, 0.0])
+    ax.quiver(*tail, *(origin - tail), color=beam_color, linewidth=2.2,
+              arrow_length_ratio=0.15)
+    handles.append(Line2D([0], [0], color=beam_color, lw=2, label="incident beam (+x)"))
+    return [tail], handles
+
+
+def _scatter_panel_title(camera) -> str:
+    if camera is None:
+        return "Scattering diagram (unit vectors)"
+    geom = _KF_GEOMETRY_NAMES.get(getattr(camera, "kf_direction", None))
+    geom = f" — {geom}" if geom else ""
+    return f"Scattering diagram{geom} (true detector scale, mm)"
+
+
 def plot_unit_cell_in_lab(
     crystal,
     U: "np.ndarray",
@@ -6391,14 +6493,14 @@ def plot_unit_cell_in_lab(
     else:
         diagram_scale = 1.0
 
+    det_geom = _detector_geometry_lab(camera, origin2) if has_camera else None
+
     if show_beam:
-        beam_tail = origin2 - np.array([diagram_scale, 0.0, 0.0])
-        ax_scat.quiver(*beam_tail, *(origin2 - beam_tail), color=beam_color,
-                       linewidth=2.2, arrow_length_ratio=0.15)
-        scat_legend.append(
-            Line2D([0], [0], color=beam_color, lw=2, label="incident beam (+x)")
+        beam_pts, beam_handles = _draw_incident_beam(
+            ax_scat, camera, det_geom, origin2, diagram_scale, beam_color
         )
-        all_pts.append(beam_tail)
+        scat_legend.extend(beam_handles)
+        all_pts.extend(beam_pts)
 
     drew_any_normal = drew_any_ray = False
     for (h, k, l), G_lab, kf_hat, plane_color in zip(hkls, G_labs, kf_hats, colors):
@@ -6438,6 +6540,9 @@ def plot_unit_cell_in_lab(
 
             ax_scat.quiver(*origin2, *ray_end, color=plane_color, linewidth=1.6,
                            linestyle=linestyle, arrow_length_ratio=0.1, alpha=0.9)
+            if has_camera and linestyle == "-":
+                # mark the spot where the ray lands on the detector
+                ax_scat.scatter(*ray_end, color=plane_color, s=22, depthshade=False)
             ax_scat.text(*ray_end, label, color=plane_color, fontsize=7)
             all_pts.append(ray_end)
             drew_any_ray = True
@@ -6454,33 +6559,16 @@ def plot_unit_cell_in_lab(
     if has_camera:
         # True detector position/orientation/size, via the same pixel -> 3-D
         # point math used internally by Camera.project.
-        def _pixel_point(xcam, ycam):
-            kf_hat = camera.pixel_to_kf(np.array([xcam]), np.array([ycam]))[0]
-            return _camera_hit_point_lab(camera, kf_hat, source_lab_mm=origin2)
-
-        c_pt = _pixel_point(camera.xcen, camera.ycen)
-        r_pt = _pixel_point(camera.xcen + camera.Nh / 2.0, camera.ycen)
-        u_pt = _pixel_point(camera.xcen, camera.ycen - camera.Nv / 2.0)
-        if c_pt is not None and r_pt is not None and u_pt is not None:
-            h_vec, v_vec = r_pt - c_pt, u_pt - c_pt
-            det_corners = np.array([
-                c_pt + h_vec + v_vec, c_pt - h_vec + v_vec,
-                c_pt - h_vec - v_vec, c_pt + h_vec - v_vec,
-            ])
-            ax_scat.add_collection3d(Poly3DCollection(
-                [det_corners], facecolor="#dddddd", edgecolor="#dddddd",
-                linewidths=1.4, alpha=0.2,
-            ))
-            ax_scat.text(*c_pt, f"detector\n(dd = {camera.dd:.1f} mm)",
-                         color="#dddddd", fontsize=7, ha="center", va="center")
-            scat_legend.append(
-                Line2D([0], [0], color="#dddddd", lw=2, label="detector (true scale)")
-            )
-            all_pts.extend(det_corners)
+        if det_geom is not None:
+            scat_legend.append(_draw_detector(ax_scat, camera, det_geom))
+            all_pts.extend(det_geom[1])
 
     pts = np.array(all_pts)
     if show_lab_axes:
-        axes_len = diagram_scale * (0.4 if has_camera else 0.5)
+        # with a camera, size the triad from the whole drawn extent (detector
+        # included), not from the short normal arrows -- otherwise it shrinks
+        # to a dot next to a far-away (e.g. back-reflection) detector
+        axes_len = 0.12 * float(np.ptp(pts, axis=0).max()) if has_camera else 0.5
         tri_origin = pts.min(axis=0) - 0.3 * axes_len if has_camera else np.array([-1.3, -1.3, -1.3])
         _draw_lab_axes_triad(ax_scat, origin=tri_origin, length=axes_len)
 
@@ -6500,8 +6588,7 @@ def plot_unit_cell_in_lab(
         ax_scat.set_xlabel("x  (mm)", color=FG, fontsize=8, labelpad=8)
         ax_scat.set_ylabel("y  (mm)", color=FG, fontsize=8, labelpad=8)
         ax_scat.set_zlabel("z  (mm)", color=FG, fontsize=8, labelpad=8)
-        ax_scat.set_title("Scattering diagram (true detector scale, mm)",
-                          color=FG, fontsize=10, pad=10)
+        ax_scat.set_title(_scatter_panel_title(camera), color=FG, fontsize=10, pad=10)
     else:
         lim = 1.4
         ax_scat.set_xlim(-lim, lim)
@@ -6770,14 +6857,14 @@ def plot_crystals_in_lab(
     else:
         diagram_scale = 1.0
 
+    det_geom = _detector_geometry_lab(camera, origin2) if has_camera else None
+
     if show_beam:
-        beam_tail = origin2 - np.array([diagram_scale, 0.0, 0.0])
-        ax_scat.quiver(*beam_tail, *(origin2 - beam_tail), color=beam_color,
-                       linewidth=2.2, arrow_length_ratio=0.15)
-        scat_legend.append(
-            Line2D([0], [0], color=beam_color, lw=2, label="incident beam (+x)")
+        beam_pts, beam_handles = _draw_incident_beam(
+            ax_scat, camera, det_geom, origin2, diagram_scale, beam_color
         )
-        all_pts.append(beam_tail)
+        scat_legend.extend(beam_handles)
+        all_pts.extend(beam_pts)
 
     drew_any_normal = drew_any_ray = False
     for (h, k, l), G_lab, kf_hat, crystal_color, name in zip(
@@ -6814,6 +6901,9 @@ def plot_crystals_in_lab(
 
             ax_scat.quiver(*origin2, *ray_end, color=crystal_color, linewidth=1.6,
                            linestyle=linestyle, arrow_length_ratio=0.1, alpha=0.9)
+            if has_camera and linestyle == "-":
+                # mark the spot where the ray lands on the detector
+                ax_scat.scatter(*ray_end, color=crystal_color, s=22, depthshade=False)
             ax_scat.text(*ray_end, label, color=crystal_color, fontsize=7)
             all_pts.append(ray_end)
             drew_any_ray = True
@@ -6828,33 +6918,16 @@ def plot_crystals_in_lab(
         )
 
     if has_camera:
-        def _pixel_point(xcam, ycam):
-            kf_hat = camera.pixel_to_kf(np.array([xcam]), np.array([ycam]))[0]
-            return _camera_hit_point_lab(camera, kf_hat, source_lab_mm=origin2)
-
-        c_pt = _pixel_point(camera.xcen, camera.ycen)
-        r_pt = _pixel_point(camera.xcen + camera.Nh / 2.0, camera.ycen)
-        u_pt = _pixel_point(camera.xcen, camera.ycen - camera.Nv / 2.0)
-        if c_pt is not None and r_pt is not None and u_pt is not None:
-            h_vec, v_vec = r_pt - c_pt, u_pt - c_pt
-            det_corners = np.array([
-                c_pt + h_vec + v_vec, c_pt - h_vec + v_vec,
-                c_pt - h_vec - v_vec, c_pt + h_vec - v_vec,
-            ])
-            ax_scat.add_collection3d(Poly3DCollection(
-                [det_corners], facecolor="#dddddd", edgecolor="#dddddd",
-                linewidths=1.4, alpha=0.2,
-            ))
-            ax_scat.text(*c_pt, f"detector\n(dd = {camera.dd:.1f} mm)",
-                         color="#dddddd", fontsize=7, ha="center", va="center")
-            scat_legend.append(
-                Line2D([0], [0], color="#dddddd", lw=2, label="detector (true scale)")
-            )
-            all_pts.extend(det_corners)
+        if det_geom is not None:
+            scat_legend.append(_draw_detector(ax_scat, camera, det_geom))
+            all_pts.extend(det_geom[1])
 
     pts = np.array(all_pts)
     if show_lab_axes:
-        axes_len = diagram_scale * (0.4 if has_camera else 0.5)
+        # with a camera, size the triad from the whole drawn extent (detector
+        # included), not from the short normal arrows -- otherwise it shrinks
+        # to a dot next to a far-away (e.g. back-reflection) detector
+        axes_len = 0.12 * float(np.ptp(pts, axis=0).max()) if has_camera else 0.5
         tri_origin = pts.min(axis=0) - 0.3 * axes_len if has_camera else np.array([-1.3, -1.3, -1.3])
         _draw_lab_axes_triad(ax_scat, origin=tri_origin, length=axes_len)
 
@@ -6874,8 +6947,7 @@ def plot_crystals_in_lab(
         ax_scat.set_xlabel("x  (mm)", color=FG, fontsize=8, labelpad=8)
         ax_scat.set_ylabel("y  (mm)", color=FG, fontsize=8, labelpad=8)
         ax_scat.set_zlabel("z  (mm)", color=FG, fontsize=8, labelpad=8)
-        ax_scat.set_title("Scattering diagram (true detector scale, mm)",
-                          color=FG, fontsize=10, pad=10)
+        ax_scat.set_title(_scatter_panel_title(camera), color=FG, fontsize=10, pad=10)
     else:
         lim = 1.4
         ax_scat.set_xlim(-lim, lim)
